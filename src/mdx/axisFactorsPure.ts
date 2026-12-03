@@ -14,8 +14,14 @@
 // unambiguously it returns as `null` — the caller then falls back to the
 // previous behaviour instead of claiming a foreign axis.
 
-import { parseSelect, axisOf, splitTopLevelStars } from './selectAxesPure';
+import { parseSelect, axisOf, splitTopLevelStars, opaqueEnd, closingBracket } from './selectAxesPure';
 import { splitHierKey } from '../utils/hierKeyPure';
+import { MDX_SET_FUNCTIONS } from './mdxFunctions';
+
+const flagged = (flag: 'setIsFirstArg' | 'crossjoin') => MDX_SET_FUNCTIONS.filter((f) => f[flag]).map((f) => f.name);
+/** `CROSSJOIN` and its v12 spellings — the function form of the infix star. */
+const CROSSJOIN_FUNCTIONS = new Set(flagged('crossjoin'));
+const CROSSJOIN_CALL = new RegExp(`^(?:${flagged('crossjoin').join('|')})\\s*\\(`, 'i');
 
 const ON_AXIS_TAIL = /\bON\s+(?:ROWS|COLUMNS|\d+)\s*$/i;
 const DIM_PROPS_TAIL = /\bDIMENSION\s+PROPERTIES\b[\s\S]*$/i;
@@ -47,12 +53,12 @@ function _flatten(args: string[]): string[] {
 }
 
 /**
- * If the expression is a single `CROSSJOIN(...)` call, its arguments —
+ * If the expression is a single `CROSSJOIN(...)` call (or `NEST`, `NONEMPTYCROSSJOIN`), its arguments —
  * otherwise `null`. The parenthesis must span the WHOLE expression; `{CROSSJOIN(a,b)}
  * * {c}` has already been split by the asterisk splitter beforehand.
  */
 function _crossjoinArgs(expr: string): string[] | null {
-  const m = expr.match(/^CROSSJOIN\s*\(/i);
+  const m = expr.match(CROSSJOIN_CALL);
   if (!m) { return null; }
   const open = m[0].length - 1;
   const close = _matchingParen(expr, open);
@@ -60,16 +66,15 @@ function _crossjoinArgs(expr: string): string[] | null {
   return _splitArgs(expr.substring(open + 1, close));
 }
 
-/** Index of the closing parenthesis for `open`, or -1. Aware of parentheses and strings. */
+/** Index of the closing parenthesis for `open`, or -1. Names, strings and comments are skipped. */
 function _matchingParen(text: string, open: number): number {
-  let depth = 0, inStr = false;
+  let depth = 0;
   for (let i = open; i < text.length; i++) {
+    const skip = opaqueEnd(text, i);
+    if (skip > i) { i = skip - 1; continue; }
     const c = text[i];
-    if (inStr) { if (c === '"') { inStr = false; } continue; }
-    if (c === '"') { inStr = true; continue; }
-    if (c === ']' && text[i + 1] === ']') { i++; continue; }
-    if (c === '(' || c === '{' || c === '[') { depth++; continue; }
-    if (c === ')' || c === '}' || c === ']') { depth--; if (depth === 0) { return i; } }
+    if (c === '(' || c === '{') { depth++; continue; }
+    if (c === ')' || c === '}') { depth--; if (depth === 0) { return i; } }
   }
   return -1;
 }
@@ -77,14 +82,12 @@ function _matchingParen(text: string, open: number): number {
 /** Arguments of a function parenthesis, split at the top-level commas. */
 function _splitArgs(text: string): string[] {
   const out: string[] = [];
-  let depth = 0, cur = '', inStr = false;
+  let depth = 0, cur = '';
   for (let i = 0; i < text.length; i++) {
+    const skip = opaqueEnd(text, i);
+    if (skip > i) { cur += text.substring(i, skip); i = skip - 1; continue; }
     const c = text[i];
-    if (inStr) { cur += c; if (c === '"') { inStr = false; } continue; }
-    if (c === '"') { inStr = true; cur += c; continue; }
-    if (c === ']' && text[i + 1] === ']') { cur += ']]'; i++; continue; }
-    if (c === '(' || c === '{' || c === '[') { depth++; cur += c; continue; }
-    if (c === ')' || c === '}' || c === ']') { depth--; cur += c; continue; }
+    if (c === '(' || c === '{') { depth++; } else if (c === ')' || c === '}') { depth--; }
     if (depth === 0 && c === ',') { out.push(cur); cur = ''; continue; }
     cur += c;
   }
@@ -103,13 +106,9 @@ export function dimsOfSetExpr(setExpr: string): string[] {
   const out: string[] = [];
   // A Set: a name like "constructor" read as already seen on a plain object.
   const seen = new Set<string>();
-  let inStr = false;
   for (let i = 0; i < setExpr.length; i++) {
-    const c = setExpr[i];
-    if (inStr) { if (c === '"') { inStr = false; } continue; }
-    if (c === '"') { inStr = true; continue; }
-    if (c !== '[') { continue; }
-    const end = _closingBracket(setExpr, i);
+    if (setExpr[i] !== '[') { i = Math.max(i, opaqueEnd(setExpr, i) - 1); continue; }
+    const end = closingBracket(setExpr, i);
     if (end < 0) { break; }
     let j = i - 1;
     while (j >= 0 && /\s/.test(setExpr[j])) { j--; }
@@ -123,14 +122,59 @@ export function dimsOfSetExpr(setExpr: string): string[] {
   return out;
 }
 
-/** Index of the closing `]` from `open` on, `]]` as escaping. */
-function _closingBracket(text: string, open: number): number {
-  for (let i = open + 1; i < text.length; i++) {
-    if (text[i] !== ']') { continue; }
-    if (text[i + 1] === ']') { i++; continue; }
-    return i;
+/** Upper-case names of the functions flagged `setIsFirstArg` (Codex review 2026-11-21). */
+const VALUE_ARG_FUNCTIONS = new Set(flagged('setIsFirstArg'));
+
+/**
+ * Does the expression combine several dimensions into one set? Three shapes:
+ *  - a crossjoin nested inside a set, `{ {[Y].[a]}*{[P].[b]}, … }` (a view's
+ *    axis as a union of crossjoins; bug report 2026-11-20),
+ *  - its function form, a `CROSSJOIN(…)` call that is not the whole factor,
+ *  - a tuple `([Y].[a], [P].[b])` — a parenthesis that is no function call.
+ * A `*` or a comma inside a FUNCTION parenthesis does not count: that is
+ * arithmetic or an argument list (`FILTER(…, [M].[a] * 2 > 0)`). Of a
+ * `VALUE_ARG_FUNCTIONS` call only the first argument is looked at, and there
+ * a top-level `*` is a crossjoin.
+ */
+function _combinesSets(setExpr: string): boolean {
+  const open: Array<'{' | 'tuple' | 'call'> = [];
+  for (let i = 0; i < setExpr.length; i++) {
+    const skip = opaqueEnd(setExpr, i);
+    if (skip > i) { i = skip - 1; continue; }
+    const c = setExpr[i];
+    const top = open[open.length - 1];
+    if (c === '{') { open.push('{'); continue; }
+    if (c === '(') {
+      let j = i - 1;
+      while (j >= 0 && /\s/.test(setExpr[j])) { j--; }
+      const fn = (/\w+$/.exec(setExpr.substring(0, j + 1))?.[0] ?? '').toUpperCase();
+      // The function form of the nested star (Codex review 2026-11-21).
+      if (CROSSJOIN_FUNCTIONS.has(fn)) { return true; }
+      // GENERATE(a, b) returns the members of b, not of the set it opens with
+      // (measured 11.8.02900.8, 2026-11-21). Only when b is another dimension's
+      // set: a value argument inside b (TOPCOUNT by a measure) changes nothing.
+      if (fn === 'GENERATE') {
+        const close = _matchingParen(setExpr, i);
+        const args = close < 0 ? [] : _splitArgs(setExpr.substring(i + 1, close));
+        const a = dimOfSetExpr(args[0] ?? ''), b = dimOfSetExpr(args[1] ?? '');
+        if (a !== null && b !== null && a.toLowerCase() !== b.toLowerCase()) { return true; }
+      }
+      if (VALUE_ARG_FUNCTIONS.has(fn)) {
+        const close = _matchingParen(setExpr, i);
+        if (close < 0) { return false; }
+        const first = _splitArgs(setExpr.substring(i + 1, close))[0];
+        if (splitTopLevelStars(first).length > 1 || _combinesSets(first)) { return true; }
+        i = close;
+        continue;
+      }
+      open.push(j >= 0 && /[\w\]]/.test(setExpr[j]) ? 'call' : 'tuple');
+      continue;
+    }
+    if (c === '}' || c === ')') { open.pop(); continue; }
+    if (c === '*' && top === '{') { return true; }
+    if (c === ',' && top === 'tuple') { return true; }
   }
-  return -1;
+  return false;
 }
 
 /** The dimension the expression begins with, or `null`. */
@@ -143,13 +187,15 @@ export function dimOfSetExpr(setExpr: string): string | null {
  */
 function _firstChain(setExpr: string): string[] {
   const out: string[] = [];
-  let inStr = false;
   for (let i = 0; i < setExpr.length; i++) {
     const c = setExpr[i];
-    if (inStr) { if (c === '"') { inStr = false; } continue; }
-    if (c === '"') { inStr = true; continue; }
-    if (c !== '[') { if (out.length && !/[\s.]/.test(c)) { break; } continue; }
-    const end = _closingBracket(setExpr, i);
+    if (c !== '[') {
+      const skip = opaqueEnd(setExpr, i);
+      if (skip > i) { i = skip - 1; continue; }
+      if (out.length && !/[\s.]/.test(c)) { break; }
+      continue;
+    }
+    const end = closingBracket(setExpr, i);
     if (end < 0) { break; }
     out.push(setExpr.substring(i + 1, end).replace(/\]\]/g, ']'));
     i = end;
@@ -169,6 +215,9 @@ function _firstChain(setExpr: string): string[] {
 export function factorMatchesKey(setExpr: string, key: string, altHiers: readonly string[] = []): boolean {
   const { dim, hier } = splitHierKey(key);
   if (dimOfSetExpr(setExpr) !== dim) { return false; }
+  // A factor that combines several dimensions (nested crossjoins, tuples)
+  // describes all of them at once, not the set of its first one.
+  if (dimsOfSetExpr(setExpr).length > 1 && _combinesSets(setExpr)) { return false; }
   const chain = _firstChain(setExpr);
   const second = chain[0] === dim ? chain[1] : undefined;
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -288,7 +337,7 @@ function _mapFactors(
   const core = body.substring(lead.length, body.length - trail.length);
   if (!core) { return body; }
 
-  const cj = core.match(/^CROSSJOIN\s*\(/i);
+  const cj = core.match(CROSSJOIN_CALL);
   if (cj) {
     const open = cj[0].length - 1;
     const close = _matchingParen(core, open);

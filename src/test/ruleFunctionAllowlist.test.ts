@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { RULES_FUNCTION_KEYS } from '../webviewClient/ruleEditorMonaco/completions';
+import { RULES_FUNCTION_KEYS } from '../tiLogicVisualizer/rulesFunctions';
 import { KNOWN_SIGNATURES } from '../tiLogicVisualizer/tiSignatures';
 
 /**

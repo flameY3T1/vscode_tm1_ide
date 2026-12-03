@@ -5,6 +5,7 @@ import * as monaco from 'monaco-editor';
 import { installCopyCutProxy, installPasteProxy } from '../_shared/clipboardProxy';
 import { stubMonacoWorkers, installExternalLinkProxy } from '../_shared/monacoWebviewEnv';
 import { KNOWN_SIGNATURES } from '../../tiLogicVisualizer/tiSignatures';
+import { RULES_FUNCTION_KEYS } from '../../tiLogicVisualizer/rulesFunctions';
 
 stubMonacoWorkers();
 
@@ -27,27 +28,6 @@ import { initFindOverlay } from '../_shared/findOverlay';
 import { initRuleEditorGutterLayout, withRuleEditorGutter } from './gutterLayout';
 
 const L = getL10n();
-
-const RULES_FUNCTION_KEYS = new Set([
-  'db', 'cellgetn', 'cellgets', 'cellputn', 'cellputs', 'cellexists',
-  'cellisupdateable', 'cellisundefined', 'cellisrule',
-  'attrs', 'attrn', 'attre', 'attributeget',
-  'elementexists', 'elementindex', 'elementname', 'elementlevel',
-  'elementcomponent', 'elementcomponentcount', 'elementweight',
-  'elementtype', 'elementparent', 'elementparentcount',
-  'dimsiz', 'dimnm', 'dimix', 'dtype', 'dnlev', 'dnxt',
-  'elpar', 'elparn', 'elcomp', 'elcompn', 'elweight', 'ellev',
-  'elisanc', 'elispar', 'elisstr',
-  'str', 'trim', 'ltrim', 'rtrim', 'long', 'scan', 'subst', 'upper', 'lower',
-  'char', 'code', 'fill', 'capit', 'delet', 'insrt', 'numbr',
-  'int', 'round', 'abs', 'mod', 'max', 'min', 'power', 'exp',
-  'log', 'log10', 'sqrt', 'sin', 'cos', 'tan',
-  'now', 'today', 'date', 'time', 'dayno', 'month', 'year', 'day',
-  'hour', 'minute', 'second', 'timst',
-  'isund',
-  'numbertostring', 'stringtonumber', 'expand', 'nvalue', 'svalue',
-  'rand', 'servername',
-]);
 
 import type { HostToWebview, WebviewToHost } from './protocol';
 import { getVsCodeApi } from '../_shared/vscodeApi';
@@ -200,6 +180,9 @@ function switchTab(name: string): void {
     p.classList.toggle('active', p.id === `panel-${name}`);
   });
   if (name === 'code') {
+    // Measure now, not only next frame: a jump from the linter/references tab reveals
+    // right after this, and a still-0px editor centers the line at the very top.
+    editor.layout();
     requestAnimationFrame(() => editor.layout());
   }
 }

@@ -18,6 +18,10 @@ vi.mock('../commands/processEditor/asciiPreview', () => ({
 vi.mock('../commands/processEditor/processParams', () => ({
   showServerParameterForm: vi.fn(),
 }));
+vi.mock('../runState/runCancellableProcess', () => ({
+  runCancellableProcess: vi.fn(async () => ({ cancelled: false })),
+  isCancelRejection: () => false,
+}));
 vi.mock('../commands/processEditor/processEditorUtils', () => ({
   getPanelTitle: (name: string, dirty: boolean, _label?: string) => `${dirty ? '● ' : ''}${name}`,
   // `monacoReady` sends the panel its v12 state along; the name of the
@@ -82,6 +86,7 @@ import { handleDebugCommand, handleBreakpoint, handleDebugStart } from '../comma
 import { openProcess } from '../commands/processEditor/openPanel';
 import { recordProcessOpen } from '../commands/processEditor/recentBridge';
 import { getServerIdByUrl } from '../commands/serverManager';
+import { runCancellableProcess } from '../runState/runCancellableProcess';
 
 const CONFIG = {
   serverUrl: 'http://tm1:8001',
@@ -588,7 +593,7 @@ describe('handleMessage — processEditor', () => {
     }, REOPEN);
     expect(handleMonacoSave).toHaveBeenCalledTimes(1);
     expect((handleMonacoSave as ReturnType<typeof vi.fn>).mock.calls[0][2]).toBe(true); // autosave
-    expect(posted(panel).some((m) => m.type === 'setExecuting')).toBe(false); // never reached
+    expect(runCancellableProcess).not.toHaveBeenCalled(); // never reached
   });
 
   it('fetchAsciiPreview — delegates to handleAsciiPreview', async () => {

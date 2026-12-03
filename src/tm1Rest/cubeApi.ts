@@ -394,9 +394,10 @@ export interface RawCube {
   Dimensions?: { Name: string }[];
 }
 
-/** GET /Cubes?$expand=Dimensions($select=Name) — all cubes with their dimensions, one call. */
+/** GET /Cubes?$select=Name&$expand=Dimensions($select=Name) — all cubes with their dimensions, one call. */
 export async function listCubesOverview(cfg: Tm1Config): Promise<RawCube[]> {
-  const url = 'Cubes?$expand=Dimensions($select=Name)';
+  // Without $select the default projection carries every cube's rule text; the overview reads it lazily anyway.
+  const url = 'Cubes?$select=Name&$expand=Dimensions($select=Name)';
   const res = await apiRequest('GET', url, undefined, undefined, cfg);
   assertOk(res);
   const parsed = parseBody<{ value: RawCube[] }>(res);

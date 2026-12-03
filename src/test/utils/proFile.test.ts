@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSections, toRestVariables, toRestParameters, toRestDataSource, toProHasSecurity } from '../../utils/proFile';
+import { parseSections, toRestVariables, toRestParameters, toRestDataSourceType, toProHasSecurity } from '../../utils/proFile';
 
 describe('parseSections', () => {
   it('parses all four sections', () => {
@@ -376,39 +376,39 @@ describe('toRestParameters', () => {
   });
 });
 
-// ─── toRestDataSource ──────────────────────────────────────────────────────────
-describe('toRestDataSource', () => {
+// ─── toRestDataSourceType ──────────────────────────────────────────────────────────
+describe('toRestDataSourceType', () => {
   it('maps NULL datasource to Type None', () => {
-    expect(toRestDataSource(CLONE_PRO_HEADER)).toMatchObject({ Type: 'None' });
+    expect(toRestDataSourceType(CLONE_PRO_HEADER)).toMatchObject({ Type: 'None' });
   });
 
   it('maps VIEW datasource to Type TM1CubeView', () => {
     const pro = '602,"X"\n562,"VIEW"\n572,0\n';
-    expect(toRestDataSource(pro)).toMatchObject({ Type: 'TM1CubeView' });
+    expect(toRestDataSourceType(pro)).toMatchObject({ Type: 'TM1CubeView' });
   });
 
   it('maps SUBSET datasource to Type TM1DimensionSubset', () => {
     const pro = '562,"SUBSET"\n572,0\n';
-    expect(toRestDataSource(pro)).toMatchObject({ Type: 'TM1DimensionSubset' });
+    expect(toRestDataSourceType(pro)).toMatchObject({ Type: 'TM1DimensionSubset' });
   });
 
   it('maps CHARACTERDELIMITED datasource to Type ASCII', () => {
     const pro = '562,"CHARACTERDELIMITED"\n572,0\n';
-    expect(toRestDataSource(pro)).toMatchObject({ Type: 'ASCII' });
+    expect(toRestDataSourceType(pro)).toMatchObject({ Type: 'ASCII' });
   });
 
   it('maps ODBC datasource to Type ODBC', () => {
     const pro = '562,"ODBC"\n572,0\n';
-    expect(toRestDataSource(pro)).toMatchObject({ Type: 'ODBC' });
+    expect(toRestDataSourceType(pro)).toMatchObject({ Type: 'ODBC' });
   });
 
   it('defaults to None when no 562 code present', () => {
-    expect(toRestDataSource('602,"X"\n572,0\n')).toMatchObject({ Type: 'None' });
+    expect(toRestDataSourceType('602,"X"\n572,0\n')).toMatchObject({ Type: 'None' });
   });
 
   it('is case-insensitive for datasource type token', () => {
     const pro = '562,"view"\n572,0\n';
-    expect(toRestDataSource(pro)).toMatchObject({ Type: 'TM1CubeView' });
+    expect(toRestDataSourceType(pro)).toMatchObject({ Type: 'TM1CubeView' });
   });
 });
 

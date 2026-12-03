@@ -73,6 +73,7 @@ interface RawResponse<R> {
   statusCode: number;
   body: R;
   setCookie: string[] | undefined;
+  headers?: http.IncomingHttpHeaders;
 }
 
 interface BodyCollector<R> {
@@ -143,6 +144,7 @@ function _rawTransport<R>(
         statusCode: res.statusCode ?? 0,
         body: collector.finish(),
         setCookie: res.headers['set-cookie'],
+        headers: res.headers,
       });
 
       const encoding = res.headers['content-encoding'];
@@ -431,7 +433,7 @@ async function requestWithSession<B, R>(
           }
         }
         outcomeStatus = res.statusCode;
-        return { statusCode: res.statusCode, body: res.body };
+        return { statusCode: res.statusCode, body: res.body, headers: res.headers };
       }
 
       if (cfg.authType === 'integrated') {
@@ -517,7 +519,7 @@ async function requestWithSession<B, R>(
           }
         }
         outcomeStatus = res.statusCode;
-        return { statusCode: res.statusCode, body: res.body };
+        return { statusCode: res.statusCode, body: res.body, headers: res.headers };
       }
 
       const agent = resolveAgent(cfg, isHttps);
@@ -537,7 +539,7 @@ async function requestWithSession<B, R>(
         if (res.statusCode === 401) { _markAuthFailed(cfg); }
         agent.destroy();
       }
-      return { statusCode: res.statusCode, body: res.body };
+      return { statusCode: res.statusCode, body: res.body, headers: res.headers };
     } finally {
       releaseLock(outcomeStatus);
     }
@@ -609,7 +611,7 @@ async function requestWithSession<B, R>(
   } else {
     _touchSession(cfg);
   }
-  return { statusCode: first.statusCode, body: first.body };
+  return { statusCode: first.statusCode, body: first.body, headers: first.headers };
 }
 
 /** Replaces the pair named like `renewed` in `cookie`, or appends it. */

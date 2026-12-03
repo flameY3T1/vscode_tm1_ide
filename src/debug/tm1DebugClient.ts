@@ -7,6 +7,7 @@ import { encodeODataKey } from '../utils/odataKey';
 import { errMsg } from '../utils/errMsg';
 import { outputChannel } from '../utils/outputChannel';
 import { isOk } from '../tm1Rest/httpError';
+import { fetchErrorLog } from '../tm1Rest/executionApi';
 
 export interface DebuggerState {
   id: string;
@@ -122,7 +123,7 @@ export class Tm1DebugClient {
     const state = this.parseState(data);
     const logFilename = data.ErrorLogFile?.Filename ?? data.Result?.ErrorLogFile?.Filename;
     if (logFilename) {
-      state.errorLog = await this.fetchErrorLog(logFilename).catch(() => undefined);
+      state.errorLog = await fetchErrorLog(this.cfg, logFilename).catch(() => undefined);
     } else if (this.isEnded(state.status) || state.executeStatus === 'Aborted' || state.executeStatus === 'CompletedWithMessages') {
       state.errorLog = await this.fetchLatestErrorLog(processName).catch(() => undefined);
     }
@@ -247,21 +248,6 @@ export class Tm1DebugClient {
         ).catch(() => {});
       }
     }
-  }
-
-  private async fetchErrorLog(filename: string): Promise<string | undefined> {
-    const res = await apiRequest(
-      'GET',
-      `ErrorLogs('${encodeODataKey(filename)}')/tm1.GetContent`,
-      undefined,
-      undefined,
-      this.cfg,
-    );
-    if (res.statusCode === 200) {
-      const json = parseJsonSafe<{ Content?: string; value?: string }>(res.body, {});
-      return json.Content ?? json.value ?? res.body;
-    }
-    return undefined;
   }
 
   private async fetchLatestErrorLog(processName?: string): Promise<string | undefined> {

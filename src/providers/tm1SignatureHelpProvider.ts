@@ -1,27 +1,8 @@
 import * as vscode from 'vscode';
+import { buildFunctionDoc } from './functionDocMarkdown';
 import { KNOWN_SIGNATURES, docUrlFor } from '../tiLogicVisualizer/tiSignatures';
 import { isV12Active } from '../utils/v12Mode';
 import { serverConfigForUri } from './serverConfigForFile';
-
-/**
- * Builds a MarkdownString for the function description with an IBM doc
- * link at the end. Uses `vscode.MarkdownString` so the links are clickable.
- */
-function buildSignatureDoc(description: string | undefined, docUrl: string | undefined, deprecated: boolean): vscode.MarkdownString {
-  const md = new vscode.MarkdownString();
-  md.isTrusted = false;
-  md.supportHtml = false;
-  if (deprecated) {
-    md.appendMarkdown('⚠️ _Deprecated in TM1 / PA v12._\n\n');
-  }
-  if (description) {
-    md.appendMarkdown(description + '\n\n');
-  }
-  if (docUrl) {
-    md.appendMarkdown(`[IBM Docs](${docUrl})`);
-  }
-  return md;
-}
 
 export class Tm1SignatureHelpProvider implements vscode.SignatureHelpProvider {
   provideSignatureHelp(
@@ -63,7 +44,7 @@ export class Tm1SignatureHelpProvider implements vscode.SignatureHelpProvider {
     const help = new vscode.SignatureHelp();
     const si = new vscode.SignatureInformation(
       `${knownSig.name}(${paramList}) → ${knownSig.returnType}`,
-      buildSignatureDoc(
+      buildFunctionDoc(
         knownSig.description,
         docUrlFor(knownSig, isV12Active(serverConfigForUri(document.uri))),
         knownSig.deprecatedInV12 === true,

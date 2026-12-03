@@ -84,6 +84,30 @@ describe('runRegistry', () => {
     cancelRun(id);
     expect(cancel).not.toHaveBeenCalled();
   });
+
+  it('refuses to cancel while a second run of the same object is on the same server', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const a = startRun({ ...baseInfo, serverUrl: 'https://s', cancel: first });
+    const b = startRun({ ...baseInfo, serverUrl: 'https://s', cancel: second });
+    cancelRun(b);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+    expect(vscode.window.showWarningMessage).toHaveBeenCalled();
+    finishRun(a);
+    cancelRun(b);
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a run with its own thread context even while a twin runs', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    startRun({ ...baseInfo, serverUrl: 'https://s', cancel: first });
+    const b = startRun({ ...baseInfo, serverUrl: 'https://s', ownThread: true, cancel: second });
+    cancelRun(b);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+  });
 });
 
 describe('formatElapsed', () => {

@@ -36,7 +36,7 @@ describe('sorting as an intent', () => {
     // writes `TM1SORT` would be a label that does not mean the expression next
     // to it.
     expect(storedMdx(mit({ kind: 'sort', mode: 'asc' }), 'aa', 'aa'))
-      .toBe('{ORDER({[aa].[aa].Members}, [aa].[aa].CurrentMember.Name, BASC)}');
+      .toBe('{ORDER({[aa].[aa].MEMBERS}, [aa].[aa].CURRENTMEMBER.Name, BASC)}');
     expect(storedMdx(mit({ kind: 'sort', mode: 'desc' }), 'aa', 'aa'))
       .toContain(', BDESC)');
   });
@@ -51,14 +51,14 @@ describe('sorting as an intent', () => {
     // correct for up to nine elements. A `* 1` meant to make it numeric makes
     // `ORDER` SILENTLY return the input unchanged.
     expect(storedMdx(mit({ kind: 'sort', mode: 'index-asc' }), 'aa', 'aa'))
-      .toBe('{TM1SORTBYINDEX({[aa].[aa].Members}, ASC)}');
+      .toBe('{TM1SORTBYINDEX({[aa].[aa].MEMBERS}, ASC)}');
     expect(storedMdx(mit({ kind: 'sort', mode: 'index-desc' }), 'aa', 'aa'))
-      .toBe('{TM1SORTBYINDEX({[aa].[aa].Members}, DESC)}');
+      .toBe('{TM1SORTBYINDEX({[aa].[aa].MEMBERS}, DESC)}');
   });
 
   it('the index ignores an alias — it is not a label', () => {
     expect(storedMdx(mit({ kind: 'sort', mode: 'index-asc', attr: 'SITENAME' }), 'aa', 'aa'))
-      .toBe('{TM1SORTBYINDEX({[aa].[aa].Members}, ASC)}');
+      .toBe('{TM1SORTBYINDEX({[aa].[aa].MEMBERS}, ASC)}');
   });
 
   it('index order is not tree order — flat', () => {
@@ -72,19 +72,19 @@ describe('sorting as an intent', () => {
     // them, tree preserved. `BASC` on the other hand returns `a a b c d sum x x xx xxx`,
     // i.e. flat. The indentation depends on exactly that.
     expect(storedMdx(mit({ kind: 'sort', mode: 'hier-asc' }), 'aa', 'aa'))
-      .toBe('{ORDER({[aa].[aa].Members}, [aa].[aa].CurrentMember.Name, ASC)}');
+      .toBe('{ORDER({[aa].[aa].MEMBERS}, [aa].[aa].CURRENTMEMBER.Name, ASC)}');
     expect(storedMdx(mit({ kind: 'sort', mode: 'hier-desc' }), 'aa', 'aa'))
       .toContain(', DESC)');
   });
 
   it('hierarchy-preserving by the alias when one is displayed', () => {
     expect(storedMdx(mit({ kind: 'sort', mode: 'hier-asc', attr: 'SITENAME' }), 'aa', 'aa'))
-      .toBe('{ORDER({[aa].[aa].Members}, [aa].[aa].CurrentMember.Properties("SITENAME"), ASC)}');
+      .toBe('{ORDER({[aa].[aa].MEMBERS}, [aa].[aa].CURRENTMEMBER.PROPERTIES("SITENAME"), ASC)}');
   });
 
   it('sorts by the display alias with ORDER — TM1SORT cannot do that', () => {
     expect(storedMdx(mit({ kind: 'sort', mode: 'asc', attr: 'SITENAME' }), 'aa', 'aa'))
-      .toBe('{ORDER({[aa].[aa].Members}, [aa].[aa].CurrentMember.Properties("SITENAME"), BASC)}');
+      .toBe('{ORDER({[aa].[aa].MEMBERS}, [aa].[aa].CURRENTMEMBER.PROPERTIES("SITENAME"), BASC)}');
     expect(storedMdx(mit({ kind: 'sort', mode: 'desc', attr: 'SITENAME' }), 'aa', 'aa'))
       .toContain('BDESC');
   });
@@ -93,7 +93,7 @@ describe('sorting as an intent', () => {
     // The alias says nothing about the position in the tree — writing it in
     // here would be a sort that does not exist.
     expect(storedMdx(mit({ kind: 'sort', mode: 'hierarchy', attr: 'SITENAME' }), 'aa', 'aa'))
-      .toBe('{HIERARCHIZE({[aa].[aa].Members})}');
+      .toBe('{HIERARCHIZE({[aa].[aa].MEMBERS})}');
   });
 
   it('only the FLAT sorts replace the order', () => {
@@ -303,7 +303,7 @@ describe('sort and level on the load path', () => {
     startView('aa', 'aa', post);
     setSort('asc');
     setSort('none');
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 
   it('the level ACCUMULATES — each choice adds one, choosing the same one removes it', () => {
@@ -314,11 +314,11 @@ describe('sort and level on the load path', () => {
     setLevel(0);
     setLevel(1);
     // One call with both arguments — `TM1FILTERBYLEVEL` is variadic.
-    expect(currentMdx()).toContain('TM1FILTERBYLEVEL({[aa].[aa].Members}, 0, 1)');
+    expect(currentMdx()).toContain('TM1FILTERBYLEVEL({[aa].[aa].MEMBERS}, 0, 1)');
     setLevel(0);
-    expect(currentMdx()).toContain('TM1FILTERBYLEVEL({[aa].[aa].Members}, 1)');
+    expect(currentMdx()).toContain('TM1FILTERBYLEVEL({[aa].[aa].MEMBERS}, 1)');
     setLevel(null);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 
   it('the same choice twice does NOT fetch twice', () => {

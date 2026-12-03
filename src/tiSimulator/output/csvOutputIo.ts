@@ -16,52 +16,14 @@ import type { Value } from '../types';
 import type { AggregatedCell } from '../../tiTestFramework/log/logAggregator';
 import { cellKey } from '../../tiTestFramework/log/logSchema';
 import { readJsonlAll } from '../../tiTestFramework/storage/jsonlIo';
-import { parseCsvLine, quotedLineDelim } from '../../tiTestFramework/log/logParser';
+import { parseCsvLine } from '../../tiTestFramework/log/logParser';
+import { detectDelimiter, parseNumericCell } from '../source/csvSource';
 
 export type ExpectedCell = {
   cube: string;
   coord: string[];
   value: Value;
 };
-
-function detectDelimiter(lines: string[]): string {
-  for (const line of lines) {
-    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
-    // Any DatasourceASCIIDelimiter, see quotedLineDelim.
-    const quoted = quotedLineDelim(line);
-    if (quoted !== null) return quoted;
-    let semi = 0;
-    let comma = 0;
-    let inQuote = false;
-    for (let i = 0; i < line.length; i++) {
-      const c = line[i];
-      if (c === '"') {
-        if (inQuote && line[i + 1] === '"') {
-          i++;
-          continue;
-        }
-        inQuote = !inQuote;
-        continue;
-      }
-      if (inQuote) continue;
-      if (c === ';') semi++;
-      else if (c === ',') comma++;
-    }
-    return semi > comma ? ';' : ',';
-  }
-  return ',';
-}
-
-function parseNumericCell(t: string): number | undefined {
-  if (t === '') return undefined;
-  const n = Number(t);
-  if (Number.isFinite(n)) return n;
-  if (t.indexOf(',') !== -1 && t.indexOf(',') === t.lastIndexOf(',')) {
-    const swapped = Number(t.replace(',', '.'));
-    if (Number.isFinite(swapped)) return swapped;
-  }
-  return undefined;
-}
 
 function escapeCsvField(s: string): string {
   if (s.includes(',') || s.includes('"') || s.includes('\n')) {
@@ -92,7 +54,8 @@ export function parseExpectedCsv(content: string): ExpectedCell[] {
     const cube = f[0];
     const valueRaw = f[f.length - 1].trim();
     const coord = f.slice(1, -1);
-    const n = parseNumericCell(valueRaw);
+    // An empty value stays a string here; the source reader reads it as 0.
+    const n = valueRaw === '' ? undefined : parseNumericCell(valueRaw);
     const value: Value = n !== undefined ? n : valueRaw;
     cells.push({ cube, coord, value });
   }

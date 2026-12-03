@@ -73,12 +73,12 @@ describe('Moving rows', () => {
     antworte(['a', 'b'], true);
     moveNamesTo('a', true, ['b']);
     expect(vi.mocked(flashBanner)).toHaveBeenCalled();
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 
   it('an unknown target changes nothing', () => {
     moveNamesTo('gibtsnicht', false, ['a']);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 });
 

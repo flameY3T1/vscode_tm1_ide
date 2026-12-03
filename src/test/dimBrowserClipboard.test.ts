@@ -116,6 +116,6 @@ describe('cutting', () => {
     startView('aa', 'aa', post);
     antworte(['a', 'b']);
     expect(cutMarked()).toEqual([]);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 });

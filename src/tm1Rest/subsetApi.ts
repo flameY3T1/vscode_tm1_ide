@@ -5,20 +5,10 @@ import { buildBaseUrl } from './transport/urlBuilder';
 import type { Tm1Config } from './transport/types';
 import { parseODataValueBody, parseJsonSafe, parseBodySafe } from './parseRest';
 import { assertSameOriginLink } from './odataPaging';
-import { escapeODataKey } from '../utils/odataKey';
+import { encodeODataKey as encKey } from '../utils/odataKey';
 import { isOk } from './httpError';
 import { logRestBestEffort } from './bestEffort';
 import { BULK_READ_CAP_MS } from './timeouts';
-
-/** OData key escape: doubles single-quotes. */
-function q(s: string): string {
-  return escapeODataKey(s);
-}
-
-/** URL-safe + OData-escaped path segment. */
-function encKey(s: string): string {
-  return encodeURIComponent(q(s));
-}
 
 function basePath(dim: string, hier: string): string {
   return `Dimensions('${encKey(dim)}')/Hierarchies('${encKey(hier)}')`;

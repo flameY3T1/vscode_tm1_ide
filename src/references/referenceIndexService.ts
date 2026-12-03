@@ -4,7 +4,8 @@ import { encodeODataKey } from '../utils/odataKey';
 import type { Tm1Config } from '../tm1Rest/transport/types';
 import { getParametersOrEmpty } from '../tm1Rest/processApi';
 import { MDXVIEW_ODATA_TYPE } from '../tm1Rest/cubeApi';
-import { mapWithConcurrency } from '../utils/mapWithConcurrency';
+import { mapLimit } from '../utils/mapLimit';
+import { fetchAllPages } from '../tm1Rest/odataPaging';
 import { normalizeReadDataSource } from '../utils/dataSourceWire';
 import { parseBodySafe, type ODataValueEnvelope } from '../tm1Rest/parseRest';
 import {
@@ -390,7 +391,7 @@ async function fetchAllSubsets(cfg: Tm1Config, partial: string[]): Promise<Subse
   // so hundreds of dims can't burst thousands of concurrent GETs, and one
   // failing dim degrades to an empty list instead of nuking the whole index.
   let failed = 0;
-  const perDim = await mapWithConcurrency(dimNames, SUBSET_FALLBACK_CONCURRENCY, async dim => {
+  const perDim = await mapLimit(dimNames, SUBSET_FALLBACK_CONCURRENCY, async dim => {
     try {
       const r = await apiRequest('GET',
         `Dimensions('${encodeODataKey(dim)}')?$select=Name&$expand=Hierarchies($select=Name;$expand=Subsets($select=Name,Expression))`,
@@ -407,12 +408,52 @@ async function fetchAllSubsets(cfg: Tm1Config, partial: string[]): Promise<Subse
 
 const MDX_VIEW_CONCURRENCY = 8;
 
+/**
+ * Every MDX view of the server in ONE request, or `undefined` when the server
+ * does not answer it in full — the caller then takes the per-view path.
+ *
+ * `MDX` belongs to the derived type `MDXView`: it needs the type cast in
+ * `$select`, without it the property is simply missing (HTTP 200, measured as
+ * the control). Measured 2026-11-29: 11.8 with 88 MDX views 57 ms → 6 ms,
+ * 12.x the same set. It also reaches an MDX view that shares its name with a
+ * native view of the same cube: the per-view GET resolves that key to the
+ * native one and loses the MDX (1 of 88 on the test instance).
+ */
+async function fetchAllMdxViewsInOne(cfg: Tm1Config): Promise<MdxViewFetchResult[] | undefined> {
+  type Row = { Name?: string; Views?: Array<{ Name?: string; MDX?: unknown; '@odata.type'?: string }>; 'Views@odata.nextLink'?: string };
+  const cubes = await fetchAllPages<Row>('Cubes?$select=Name&$expand=Views($select=Name,ibm.tm1.api.v1.MDXView/MDX)',
+    cfg, { label: 'MDX views', timeoutMs: 60_000 });
+  const out: MdxViewFetchResult[] = [];
+  for (const c of cubes) {
+    // A paged view list inside one cube: the per-view path reads it in full.
+    if (c['Views@odata.nextLink']) { return undefined; }
+    for (const v of c.Views ?? []) {
+      if (v['@odata.type'] !== MDXVIEW_ODATA_TYPE) { continue; }
+      // An MDX view without its text means the server ignored the cast.
+      if (typeof v.MDX !== 'string') { return undefined; }
+      if (v.MDX) { out.push({ cube: String(c.Name ?? ''), view: String(v.Name ?? ''), mdx: v.MDX }); }
+    }
+  }
+  refLog(`fetched ${out.length} MDX views (one request, ${cubes.length} cubes)`);
+  return out;
+}
+
 export async function fetchAllMdxViews(cfg: Tm1Config, partial: string[]): Promise<MdxViewFetchResult[]> {
-  const cubesRes = await apiRequest('GET', 'Cubes?$select=Name', undefined, 60_000, cfg);
-  if (cubesRes.statusCode !== 200) { throw new Tm1HttpError(`MDX views: cube list HTTP ${cubesRes.statusCode}`, cubesRes.statusCode); }
-  const cubeNames = (parseBodySafe<ODataValueEnvelope<{ Name?: string }>>(cubesRes, {}).value ?? [])
+  try {
+    const inOne = await fetchAllMdxViewsInOne(cfg);
+    if (inOne) { return inOne; }
+  } catch (err) {
+    // A timeout of the big query still leaves the per-view path; a user cancel does not.
+    if (currentAbortSignal()?.aborted) { throw err; }
+    refWarn(`MDX views: one-request query failed (${errMsg(err)})`);
+  }
+  refWarn('MDX views: one-request query not answered in full; one request per view');
+
+  const cubeNames = (await fetchAllPages<{ Name?: string }>('Cubes?$select=Name', cfg,
+    { label: 'MDX views: cube list', timeoutMs: 60_000 }))
     .map(c => String(c.Name ?? '')).filter(Boolean);
 
+  // Only reached when the one-request query fails or comes back paged.
   // `MDX` is a derived-type (MDXView) property: a collection-level
   // `Views?$select=MDX` returns `undefined` for it (live-verified). Reliable
   // path = list views (keeps `@odata.type`) → classify → fetch MDX per view.
@@ -422,12 +463,11 @@ export async function fetchAllMdxViews(cfg: Tm1Config, partial: string[]): Promi
 
   // Phase 1: per cube, list + classify → (cube, view) pairs.
   let failedCubes = 0;
-  const pairsPerCube = await mapWithConcurrency(cubeNames, MDX_VIEW_CONCURRENCY, async (cube) => {
+  const pairsPerCube = await mapLimit(cubeNames, MDX_VIEW_CONCURRENCY, async (cube) => {
     try {
-      const listRes = await apiRequest('GET',
-        `Cubes('${encodeODataKey(cube)}')/Views?$select=Name`, undefined, 60_000, cfg);
-      if (listRes.statusCode !== 200) { failedCubes++; return [] as Array<{ cube: string; view: string }>; }
-      return parseMdxViewNames(parseBodySafe<unknown>(listRes, {})).map(view => ({ cube, view }));
+      const views = await fetchAllPages<unknown>(`Cubes('${encodeODataKey(cube)}')/Views?$select=Name`, cfg,
+        { label: 'MDX views', timeoutMs: 60_000 });
+      return parseMdxViewNames({ value: views }).map(view => ({ cube, view }));
     } catch { failedCubes++; return [] as Array<{ cube: string; view: string }>; }
   });
   if (failedCubes) { partial.push(`MDX views (${failedCubes} cubes)`); }
@@ -435,7 +475,7 @@ export async function fetchAllMdxViews(cfg: Tm1Config, partial: string[]): Promi
 
   // Phase 2: fetch the MDX text per view.
   let failedViews = 0;
-  const results = await mapWithConcurrency(pairs, MDX_VIEW_CONCURRENCY, async ({ cube, view }) => {
+  const results = await mapLimit(pairs, MDX_VIEW_CONCURRENCY, async ({ cube, view }) => {
     try {
       const r = await apiRequest('GET',
         `Cubes('${encodeODataKey(cube)}')/Views('${encodeODataKey(view)}')?$select=MDX`,

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { type Tm1Config } from '../tm1Client';
-import { buildHeaders } from '../tm1Rest/transport/auth';
+import { buildHeaders, runContextHeaders } from '../tm1Rest/transport/auth';
 
 const basicCfg: Tm1Config = {
   serverUrl: 'http://localhost:8010',
@@ -28,6 +28,12 @@ describe('tm1Client — buildHeaders client identification', () => {
     expect(h['TM1-Session-Context']).toMatch(/^vscode-tm1-ide\//);
     // Both must carry the same payload so /Threads.Context is populated consistently.
     expect(h['TM1-SessionContext']).toBe(h['TM1-Session-Context']);
+  });
+
+  it('lets one execution name itself in both SessionContext variants', () => {
+    const h = buildHeaders(basicCfg, undefined, runContextHeaders('vscode-tm1-ide/x run-1'));
+    expect(h['TM1-SessionContext']).toBe('vscode-tm1-ide/x run-1');
+    expect(h['TM1-Session-Context']).toBe('vscode-tm1-ide/x run-1');
   });
 
   it('sends the plain client id for CAM too — TM1 shows it as Session.Context', () => {

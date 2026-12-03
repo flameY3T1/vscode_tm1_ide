@@ -307,7 +307,7 @@ export function initViewCtx(): void {
         if (levels.length === 1) { setToLevelBase(target, levels[0]!, ctxLevel); }
         return;
       }
-      applyCtxAction(action, target);
+      applyCtxAction(action, target, ctxIdx);
     });
   }
 }

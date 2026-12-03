@@ -301,7 +301,7 @@ export class TiConsolePanel {
         vscode.l10n.t('TI Console'),
         TI_CONSOLE_PROC_NAME,
         cfg,
-        () => runTransientProcess(cfg, { name: TI_CONSOLE_PROC_NAME, prolog: terminateTiSnippet(msg.code) }),
+        (tag) => runTransientProcess(cfg, { name: TI_CONSOLE_PROC_NAME, prolog: terminateTiSnippet(msg.code) }, 0, tag),
         { includeTransient: true },
       );
       if (cancelled || !result) { post({ type: 'cancelled' }); return; }

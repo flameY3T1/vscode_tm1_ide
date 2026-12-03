@@ -115,5 +115,13 @@ describe('tm1TreeDragDropPure', () => {
       );
       expect(out).toBe("ExecuteProcess('Bob''s',\n    'x''y', ''\n);");
     });
+
+    it('fills unmatched params with the callee default value', () => {
+      const out = buildExecuteProcessWithParams(
+        'P',
+        [{ Name: 'pYear', Type: 'Numeric', Value: 2024 }, { Name: 'pCube', Type: 'String', Value: "Sales'25" }],
+      );
+      expect(out).toBe("ExecuteProcess('P',\n    'pYear', 2024,\n    'pCube', 'Sales''25'\n);");
+    });
   });
 });

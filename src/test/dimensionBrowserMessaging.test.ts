@@ -130,6 +130,13 @@ describe('dimensionBrowser._handleMessage — router', () => {
     );
   });
 
+  it('probeAttrCube — reports a cube created after the dimension was loaded', async () => {
+    const p = fakePanel();
+    vi.mocked(getCube).mockResolvedValueOnce({} as never);
+    await _handleMessage(p, { type: 'probeAttrCube', dimName: 'D' } as never, CONFIG);
+    expect(p.webview.postMessage).toHaveBeenCalledWith({ type: 'setAttrCubeExists', exists: true });
+  });
+
   it('openDimensionEditor — opens the editor via command on the shown dim/hier', async () => {
     const p = fakePanel();
     await _handleMessage(p, { type: 'openDimensionEditor', dimName: 'D', hierName: 'H' } as never, CONFIG);

@@ -17,15 +17,20 @@ export interface VsCodeApi<TOut, TState = unknown> {
 
 declare function acquireVsCodeApi(): VsCodeApi<unknown>;
 
-let handle: VsCodeApi<unknown> | undefined;
+/**
+ * Kept on the global object, not in this module: a lazily loaded second bundle
+ * (the MDX popup editor) carries its own copy of this module and must get the
+ * handle the first bundle acquired.
+ */
+const shared = globalThis as { __tm1VsCodeApi?: VsCodeApi<unknown> };
 
 /**
  * The webview API, typed by the outbound union `TOut` (mandatory: defaults to
  * `never`) and the shape the bundle keeps in `setState`.
  */
 export function getVsCodeApi<TOut = never, TState = unknown>(): VsCodeApi<TOut, TState> {
-  handle ??= acquireVsCodeApi();
-  return handle as VsCodeApi<TOut, TState>;
+  shared.__tm1VsCodeApi ??= acquireVsCodeApi();
+  return shared.__tm1VsCodeApi as VsCodeApi<TOut, TState>;
 }
 
 /** Same, but `null` where no webview bridge exists (module loaded outside a webview, e.g. in a unit test). */

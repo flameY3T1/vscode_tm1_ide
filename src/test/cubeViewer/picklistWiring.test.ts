@@ -112,6 +112,14 @@ describe('_picklistMaps — both area-wide maps, NO cell query', () => {
     // The attribute map does NOT depend on the control cube — it is read anyway.
     expect(fetchElementPicklists).toHaveBeenCalled();
   });
+
+  it('skips the attribute map in an attribute cube — there the Picklist value is the data being edited', async () => {
+    (fetchElementPicklists as unknown as ReturnType<typeof vi.fn>)
+      .mockResolvedValue({ Region: { Nord: 'static:A' } });
+    const out = await _picklistMaps(cfg, '}ElementAttributes_Region', ['Region', '}ElementAttributes_Region']);
+    expect(out.picklistByElem).toEqual({});
+    expect(fetchElementPicklists).not.toHaveBeenCalled();
+  });
 });
 
 describe('Disconnecting', () => {

@@ -130,8 +130,8 @@ describe('The chosen parent stands above', () => {
     sicht(10);
     pickParent('sum', 4);
     expect(currentMdx()).toBe(
-      '{UNION({UNION({HEAD({[aa].[aa].Members}, 4)}, {[aa].[aa].[sum]}, ALL)},'
-      + ' {SUBSET({[aa].[aa].Members}, 4, 1000000)}, ALL)}',
+      '{UNION({UNION({HEAD({[aa].[aa].MEMBERS}, 4)}, {[aa].[aa].[sum]}, ALL)},'
+      + ' {SUBSET({[aa].[aa].MEMBERS}, 4)}, ALL)}',
     );
   });
 
@@ -140,19 +140,19 @@ describe('The chosen parent stands above', () => {
     // would be a detour around nothing.
     sicht(10);
     pickParent('d', 0);
-    expect(currentMdx()).toBe('{UNION({[aa].[aa].[d]}, {[aa].[aa].Members}, ALL)}');
+    expect(currentMdx()).toBe('{UNION({[aa].[aa].[d]}, {[aa].[aa].MEMBERS}, ALL)}');
   });
 
   it('does NOT append at the end any more', () => {
     sicht(10);
     pickParent('sum', 4);
-    expect(currentMdx()).not.toContain('{UNION({[aa].[aa].Members}, {[aa].[aa].[sum]}, ALL)}');
+    expect(currentMdx()).not.toContain('{UNION({[aa].[aa].MEMBERS}, {[aa].[aa].[sum]}, ALL)}');
   });
 
   it('an empty name does nothing', () => {
     sicht(10);
     pickParent('', 4);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 
   it('a position outside the set does nothing', () => {
@@ -161,8 +161,8 @@ describe('The chosen parent stands above', () => {
 
     sicht(10);
     pickParent('sum', 99);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
     pickParent('sum', -1);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 });

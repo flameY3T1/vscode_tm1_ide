@@ -234,6 +234,11 @@ export const dimBrowserTable: DispatchTable<WebviewToHost, DimBrowserCtx> = {
     await vscode.commands.executeCommand('tm1.internal.openCubeByName', attrCube, config);
   },
 
+  // The button state from load goes stale once an attribute is added elsewhere (dimension editor, TI).
+  probeAttrCube: async (msg, { config, post }) => {
+    post({ type: 'setAttrCubeExists', exists: await attrCubeExists(msg.dimName, config) });
+  },
+
   openDimensionEditor: async (msg, { config }) => {
     if (!config) {
       vscode.window.showWarningMessage(vscode.l10n.t('TM1: Dimension editor cannot be opened — no server context.'));

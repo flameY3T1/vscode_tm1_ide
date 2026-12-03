@@ -246,7 +246,7 @@ const _DS_TYPE_MAP: Record<string, string> = {
  *   CHARACTERDELIMITED → { Type: 'ASCII' }
  *   ODBC → { Type: 'ODBC' }
  */
-export function toRestDataSource(content: string): ProFileDataSource {
+export function toRestDataSourceType(content: string): ProFileDataSource {
   const lines = splitLines(content);
   const prologIdx = lines.findIndex(l => /^572,/.test(l));
   const preProlog = prologIdx === -1 ? lines : lines.slice(0, prologIdx);

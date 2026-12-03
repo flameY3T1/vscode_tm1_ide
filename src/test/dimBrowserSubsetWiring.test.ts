@@ -210,13 +210,13 @@ describe('The default entries of the subset field', () => {
     startView('aa', 'aa', post);
     applyFilter({ kind: 'type', types: ['C'] });
     expect(applySubsetPseudoInView('__all__')).toBe(true);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 
   it('"Top level only" is the root base', () => {
     startView('aa', 'aa', post);
     expect(applySubsetPseudoInView('__toplevel__')).toBe(true);
-    expect(currentMdx()).toContain('Parent.Name = ""');
+    expect(currentMdx()).toContain('PARENT.Name = ""');
   });
 
   it('"N-level" is LEVEL 0, not the element type N', () => {

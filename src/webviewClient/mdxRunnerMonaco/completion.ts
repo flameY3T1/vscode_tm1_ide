@@ -6,6 +6,7 @@ import {
   MDX_KEYWORDS,
   ALL_FUNCTIONS,
   MEMBER_PROPERTIES,
+  functionDetail,
 } from '../../mdx/mdxFunctions';
 import { SNIPPET_RULE } from '../_shared/monacoEnums';
 import type { CompletionContext, HostToWebview, WebviewToHost } from './protocol';
@@ -130,7 +131,7 @@ async function buildSuggestions(
         insertText: f.snippet,
         insertTextRules: SNIPPET_RULE,
         range,
-        detail: 'Function',
+        detail: functionDetail(f),
       });
     }
     return out;
@@ -153,7 +154,7 @@ async function buildSuggestions(
         insertText: f.snippet,
         insertTextRules: SNIPPET_RULE,
         range,
-        detail: 'Function',
+        detail: functionDetail(f),
       });
     }
     return out;

@@ -81,7 +81,6 @@ export interface BreakpointRef {
 
 // ── Host → Webview ──────────────────────────────────────────────
 export type HostToWebview =
-  | { type: 'setExecuting'; running: boolean }
   /** Parameter prompt as an overlay in this editor (Execute / Debug); answered by `paramsAnswer`. */
   | ParamAsk
   | { type: 'setLoading'; loading: boolean }

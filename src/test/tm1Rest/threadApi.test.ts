@@ -127,6 +127,44 @@ describe('threadApi', () => {
       expect(id).toBe(3);
     });
 
+    it('picks the twin run by its own context, and nothing when no thread carries it', async () => {
+      // Shape measured on 11.8 (2026-11-28): two runs of one process, one session, Context per request.
+      const fn = "POST /api/v1/Processes('MyProc')/tm1.ExecuteWithReturn";
+      fake = await startFakeTm1(threadFake([
+        { ID: 41, Context: 'ide run-a', State: 'Run', Function: fn, Session: { ID: 7 } },
+        { ID: 42, Context: 'ide run-b', State: 'Run', Function: fn, Session: { ID: 7 } },
+      ], 7));
+      const cfg = fakeConfig(fake.url);
+      expect(await findExecutionThreadId('Processes', 'MyProc', cfg, { context: 'ide run-b' })).toBe(42);
+      expect(await findExecutionThreadId('Processes', 'MyProc', cfg, { context: 'ide run-c' })).toBeUndefined();
+    });
+
+    it('falls back to the name when the server drops the context, but only for a single run', async () => {
+      const fn = "POST /api/v1/Processes('MyProc')/tm1.ExecuteWithReturn";
+      fake = await startFakeTm1(threadFake([
+        { ID: 41, Context: 'vscode-tm1-ide/x', State: 'Run', Function: fn, Session: { ID: 7 } },
+      ], 7));
+      expect(await findExecutionThreadId('Processes', 'MyProc', fakeConfig(fake.url), { context: 'ide run-a' })).toBe(41);
+    });
+
+    it('never takes the twin that carries another run context while its own thread is not listed yet', async () => {
+      const fn = "POST /api/v1/Processes('MyProc')/tm1.ExecuteWithReturn";
+      fake = await startFakeTm1(threadFake([
+        { ID: 41, Context: 'ide run-a', State: 'Run', Function: fn, Session: { ID: 7 } },
+      ], 7));
+      expect(await findExecutionThreadId('Processes', 'MyProc', fakeConfig(fake.url), { context: 'ide run-b' })).toBeUndefined();
+    });
+
+    it('finds a v12 Job by the request id of its async start', async () => {
+      fake = await startFakeTm1((_req, res) => {
+        jsonResponse(res, 200, { value: [
+          { ID: 'aaa-00', Description: "POST /Processes('MyProc')/tm1.ExecuteWithReturn", State: 'Running' },
+          { ID: 'bbb-00', Description: "POST /Processes('MyProc')/tm1.ExecuteWithReturn", State: 'Running' },
+        ] });
+      });
+      expect(await findExecutionJobId('Processes', 'MyProc', fakeConfig(fake.url), { requestId: 'bbb' })).toBe('bbb-00');
+    });
+
     it('does NOT fall back to ObjectName for chores', async () => {
       fake = await startFakeTm1((req, res) => {
         jsonResponse(res, 200, { value: [{ ID: 4, ObjectName: 'MyChore', State: 'Run', Function: '' }] });

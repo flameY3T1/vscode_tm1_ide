@@ -1,5 +1,5 @@
 import JSZip = require('jszip');
-import { parseSections, toRestVariables, toRestParameters, toRestDataSource, toProUiData, toProHasSecurity } from '../utils/proFile';
+import { parseSections, toRestVariables, toRestParameters, toRestDataSourceType, toProUiData, toProHasSecurity } from '../utils/proFile';
 import { splitVariableColumns } from '../utils/processVariablesUi';
 import type { BedrockEdition } from './bedrockRelease';
 
@@ -42,7 +42,7 @@ export async function loadBedrockManifest(zipBuffer: Buffer): Promise<BedrockMan
     // anything that is not a `}bedrock.` process.
     if (!/^\}bedrock\./i.test(nameMatch[1])) { continue; }
 
-    const ds = toRestDataSource(content);
+    const ds = toRestDataSourceType(content);
     const cubeMatch = content.match(/^586,"([^"]+)"/m);
     if (skipBedrockProcess(nameMatch[1], String(ds.Type ?? ''), cubeMatch?.[1] ?? '')) { continue; }
 
@@ -62,7 +62,7 @@ export async function loadBedrockManifest(zipBuffer: Buffer): Promise<BedrockMan
         Parameters:        toRestParameters(content),
         Variables:         Variables,
         VariablesUIData:   VariablesUIData,
-        DataSource:        toRestDataSource(content),
+        DataSource:        toRestDataSourceType(content),
         // Bedrock's processes are created by POST, which — unlike PATCH — starts
         // from nothing: without this the Architect wizard state is dropped.
         ...(uiData !== undefined ? { UIData: uiData } : {}),

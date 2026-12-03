@@ -204,6 +204,40 @@ describe('git commands (vscode-side)', () => {
       expect(fileStore.has('/tmp/tm1-test/TestSrv/processes/}SystemProc.ti')).toBe(true);
     });
 
+    it('falls back to one fetch per process when the one-request read fails', async () => {
+      fileStore.set('/tmp/tm1-test/.git', '');
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Yes, pull all' as any);
+      mockApi
+        .mockResolvedValueOnce({ statusCode: 500, body: '' } as any)
+        .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [{ Name: 'P1' }] }) } as any)
+        .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [] }) } as any)
+        .mockImplementation(async () => ({
+          statusCode: 200,
+          body: JSON.stringify({ Name: 'P1', PrologProcedure: 'x = 1;', Parameters: [], Variables: [], DataSource: { Type: 'None' } }),
+        }) as any);
+
+      await pullAllCommand(node);
+
+      expect(fileStore.get('/tmp/tm1-test/TestSrv/processes/P1.ti')).toContain('x = 1;');
+    });
+
+    it('falls back to one fetch per process when the one-request body is unreadable', async () => {
+      fileStore.set('/tmp/tm1-test/.git', '');
+      vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Yes, pull all' as any);
+      mockApi
+        .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[{"Name":' } as any)
+        .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [{ Name: 'P1' }] }) } as any)
+        .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [] }) } as any)
+        .mockImplementation(async () => ({
+          statusCode: 200,
+          body: JSON.stringify({ Name: 'P1', PrologProcedure: 'x = 1;', Parameters: [], Variables: [], DataSource: { Type: 'None' } }),
+        }) as any);
+
+      await pullAllCommand(node);
+
+      expect(fileStore.get('/tmp/tm1-test/TestSrv/processes/P1.ti')).toContain('x = 1;');
+    });
+
     it('queues only cubes that actually carry rule text', async () => {
       // The rule text already comes from the cube list. Cubes without rules
       // therefore no longer produce an empty `.rux` — and not a single

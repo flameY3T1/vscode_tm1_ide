@@ -275,7 +275,7 @@ export const state: CubeViewerState = {
   _cellPagePending: false,
   cellsetId: null,
   dimAliases: {},
-  aliasMaps: {},
+  aliasMaps: nameMap(),
   aliasDefs: {},
   colWidths: {},
   rowHdrWidth: null,

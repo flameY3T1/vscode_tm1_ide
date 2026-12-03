@@ -69,6 +69,25 @@ export async function openElementSecurity(serverId: string, dimName: string): Pr
     return;
   }
 
+  const postInit = async (panel: vscode.WebviewPanel): Promise<void> => {
+    const hierName = await listDefaultHier(cfg, dimName);
+    const [groups, elements, perms, mode] = await Promise.all([
+      listGroups(cfg),
+      listElementNames(cfg, dimName, hierName),
+      fetchElementPerms(cfg, dimName),
+      detectMode(cfg),
+    ]);
+    post(panel, {
+      type: 'init',
+      dimName,
+      hierName,
+      elements,
+      groups,
+      perms,
+      v12Mode: mode === 'v12',
+    });
+  };
+
   host.open({
     key,
     title: `Element Security: ${dimName} (${getServerNameByUrl(cfg.serverUrl) ?? cfg.serverUrl})`,
@@ -80,22 +99,7 @@ export async function openElementSecurity(serverId: string, dimName: string): Pr
           post(panel, { type: 'notFound', dimName, message: vscode.l10n.t("Element Security cube for '{0}' is missing.", dimName) });
           return;
         }
-        const hierName = await listDefaultHier(cfg, dimName);
-        const [groups, elements, perms, mode] = await Promise.all([
-          listGroups(cfg),
-          listElementNames(cfg, dimName, hierName),
-          fetchElementPerms(cfg, dimName),
-          detectMode(cfg),
-        ]);
-        post(panel, {
-          type: 'init',
-          dimName,
-          hierName,
-          elements,
-          groups,
-          perms,
-          v12Mode: mode === 'v12',
-        });
+        await postInit(panel);
       } else if (msg.type === 'createCube') {
         try {
           await createElementSecurityCube(cfg, dimName);
@@ -104,22 +108,7 @@ export async function openElementSecurity(serverId: string, dimName: string): Pr
           post(panel, { type: 'createError', message: reason });
           return;
         }
-        const hierName = await listDefaultHier(cfg, dimName);
-        const [groups, elements, perms, mode] = await Promise.all([
-          listGroups(cfg),
-          listElementNames(cfg, dimName, hierName),
-          fetchElementPerms(cfg, dimName),
-          detectMode(cfg),
-        ]);
-        post(panel, {
-          type: 'init',
-          dimName,
-          hierName,
-          elements,
-          groups,
-          perms,
-          v12Mode: mode === 'v12',
-        });
+        await postInit(panel);
       } else if (msg.type === 'save') {
         const result = await updateElementPerms(cfg, dimName, msg.changes);
         post(panel, { type: 'saved', ok: result.ok, errors: result.errors });

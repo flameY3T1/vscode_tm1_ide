@@ -2,10 +2,10 @@
 // every helper that has to rewrite a single axis without disturbing the rest of
 // the statement (`nonEmptyAxisPure`, `dimensionPropertiesPure`).
 //
-// The scanner is bracket-, escape- and string-aware: it splits on top-level
-// commas only and stops at the top-level FROM keyword, so nested sets, member
-// names containing commas, sub-selects (`FROM (SELECT … )`) and string literals
-// don't trip it up.
+// The scanner is bracket-, escape-, string- and comment-aware: it splits on
+// top-level commas only and stops at the top-level FROM keyword, so nested sets,
+// member names containing commas, sub-selects (`FROM (SELECT … )`), string
+// literals and comments don't trip it up.
 
 export interface ParsedSelect {
   /** Text up to and including the `SELECT` keyword. */
@@ -35,6 +35,36 @@ function _isFromAt(mdx: string, i: number): boolean {
 }
 
 /**
+ * End (exclusive) of the opaque run that starts at `i` — a bracketed name, a
+ * double-quoted string or a comment — or `i` itself when none starts there.
+ * Nothing inside such a run is statement text: `[Selected]` holds no SELECT,
+ * `-- a, b` no axis separator, `// FROM here` no FROM (all three split the
+ * statement in the wrong place until 2026-11-21; both servers accept the three
+ * comment forms). `singleQuotes` adds the quoted definition of
+ * `WITH MEMBER … AS '…'`, which only occurs before the SELECT.
+ */
+export function opaqueEnd(text: string, i: number, singleQuotes = false): number {
+  const c = text[i];
+  if (c === '[') {
+    const close = closingBracket(text, i);
+    return close < 0 ? text.length : close + 1;
+  }
+  if (c === '"' || (singleQuotes && c === "'")) {
+    const close = text.indexOf(c, i + 1);
+    return close < 0 ? text.length : close + 1;
+  }
+  if ((c === '-' && text[i + 1] === '-') || (c === '/' && text[i + 1] === '/')) {
+    const nl = text.indexOf('\n', i);
+    return nl < 0 ? text.length : nl;
+  }
+  if (c === '/' && text[i + 1] === '*') {
+    const close = text.indexOf('*/', i + 2);
+    return close < 0 ? text.length : close + 2;
+  }
+  return i;
+}
+
+/**
  * Split on `sep` at bracket depth 0; `end` is where the scan stopped.
  *
  * `sep` is a single character because the two separators this scanner has to
@@ -43,18 +73,13 @@ function _isFromAt(mdx: string, i: number): boolean {
  */
 function _scan(text: string, start: number, stopAtFrom: boolean, sep = ','): { segments: string[]; end: number } {
   const segments: string[] = [];
-  let depth = 0, cur = '', inStr = false, i = start;
+  let depth = 0, cur = '', i = start;
   for (; i < text.length; i++) {
+    const opaque = opaqueEnd(text, i);
+    if (opaque > i) { cur += text.substring(i, opaque); i = opaque - 1; continue; }
     const c = text[i];
-    if (inStr) { cur += c; if (c === '"') { inStr = false; } continue; }
-    if (c === '"') { inStr = true; cur += c; continue; }
-    // `]]` is MDX's escape for a literal `]` inside a bracketed name. Counting
-    // it as two closers would push the depth negative and hide every top-level
-    // comma and the FROM keyword behind it — brackets never nest, so a doubled
-    // `]` is always an escape.
-    if (c === ']' && text[i + 1] === ']') { cur += ']]'; i++; continue; }
-    if (c === '{' || c === '(' || c === '[') { depth++; cur += c; continue; }
-    if (c === '}' || c === ')' || c === ']') { depth--; cur += c; continue; }
+    if (c === '{' || c === '(') { depth++; cur += c; continue; }
+    if (c === '}' || c === ')') { depth--; cur += c; continue; }
     if (depth === 0) {
       if (c === sep) { segments.push(cur); cur = ''; continue; }
       if (stopAtFrom && (c === 'F' || c === 'f') && _isFromAt(text, i)) { break; }
@@ -65,9 +90,32 @@ function _scan(text: string, start: number, stopAtFrom: boolean, sep = ','): { s
   return { segments, end: i };
 }
 
+/** Index of the `]` that closes the name opened at `open`, or -1. `]]` is MDX's escape for a literal `]`. */
+export function closingBracket(text: string, open: number): number {
+  for (let i = open + 1; i < text.length; i++) {
+    if (text[i] !== ']') { continue; }
+    if (text[i + 1] === ']') { i++; continue; }
+    return i;
+  }
+  return -1;
+}
+
+/** Index of the SELECT keyword — not of the letters inside a name, string or comment. */
+function _selectAt(mdx: string): number {
+  for (let i = 0; i < mdx.length; i++) {
+    const opaque = opaqueEnd(mdx, i, true);
+    if (opaque > i) { i = opaque - 1; continue; }
+    if ((mdx[i] === 'S' || mdx[i] === 's') && mdx.substr(i, 6).toUpperCase() === 'SELECT'
+      && !/[A-Za-z0-9_]/.test(mdx[i - 1] ?? ' ') && !/[A-Za-z0-9_]/.test(mdx[i + 6] ?? ' ')) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 /** Split an MDX statement into `SELECT` head, axis segments and `FROM` tail. */
 export function parseSelect(mdx: string): ParsedSelect | null {
-  const selectIdx = mdx.toUpperCase().indexOf('SELECT');
+  const selectIdx = _selectAt(mdx);
   if (selectIdx < 0) { return null; }
   const start = selectIdx + 6;
   const { segments, end } = _scan(mdx, start, true);

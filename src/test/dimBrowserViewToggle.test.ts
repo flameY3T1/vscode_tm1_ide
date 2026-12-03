@@ -229,7 +229,7 @@ describe('Collapse click', () => {
     setBase('tree');
     const mdx = String(rowPosted()[rowPosted().length - 1].mdx);
     expect(mdx).not.toContain('DRILLUPMEMBER');
-    expect(mdx).toContain('[aa].[aa].Members');
+    expect(mdx).toContain('[aa].[aa].MEMBERS');
   });
 
   it('requests again after every click', () => {

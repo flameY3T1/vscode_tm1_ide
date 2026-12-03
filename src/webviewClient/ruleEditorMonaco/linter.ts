@@ -6,6 +6,7 @@ import {
   escapeHtml,
 } from '../processEditorMonaco/linterPure';
 import { getL10n, fmt } from '../_shared/l10n';
+import { touchedLinesWithCodeNeighbors } from '../_shared/touchedLines';
 
 const L = getL10n();
 
@@ -37,25 +38,7 @@ export function initLinter(monaco: typeof monacoType, bridge: LinterBridge): voi
   const model = bridge.getModel();
   model.onDidChangeContent((e) => {
     if (state.compileDiagnostics.length === 0) { return; }
-    const lineCount = model.getLineCount();
-    const isCode = (n: number): boolean => {
-      if (n < 1 || n > lineCount) { return false; }
-      const text = model.getLineContent(n).trim();
-      if (text === '') { return false; }
-      if (text.startsWith('#')) { return false; }
-      return true;
-    };
-    const touched = new Set<number>();
-    const addWithCodeNeighbors = (n: number) => {
-      if (n >= 1 && n <= lineCount) { touched.add(n); }
-      for (let l = n - 1; l >= 1; l--) { touched.add(l); if (isCode(l)) { break; } }
-      for (let l = n + 1; l <= lineCount; l++) { touched.add(l); if (isCode(l)) { break; } }
-    };
-    for (const ch of e.changes) {
-      for (let l = ch.range.startLineNumber; l <= ch.range.endLineNumber; l++) {
-        addWithCodeNeighbors(l);
-      }
-    }
+    const touched = touchedLinesWithCodeNeighbors(model, e.changes);
     const before = state.compileDiagnostics.length;
     state.compileDiagnostics = state.compileDiagnostics.filter(d => !touched.has(d.line + 1));
     if (state.compileDiagnostics.length !== before) {

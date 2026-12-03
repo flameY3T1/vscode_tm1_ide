@@ -31,7 +31,7 @@ import { _buildAxisMeta } from './axisMeta';
 import { dropPanelCellset, _stashPageContext } from './cellsetState';
 import { _cellsets, _panels } from './state';
 import { resolvePicklist, fetchCellPicklist } from './picklistApi';
-import { _picklistDims, _picklistMaps } from './picklistWiring';
+import { _picklistDims, _picklistMaps, disposePicklistStateForServer } from './picklistWiring';
 import { _fetchCellPage, _fetchTuplePage, CellsetNotFoundError } from './cellset';
 import { rowsForCellBudget } from './cellBudgetPure';
 import { levelsForSlice } from './axisMeta';
@@ -144,7 +144,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
   stateReply: (msg) => { resolveStateReply(msg.token, msg.state); },
   fetchElements: async (msg, ctx) => {
     const { panelKey, panel, config } = ctx;
-    const dimName = msg.dimName as string;
+    const dimName = msg.dimName;
     const key = `${panelKey}|${dimName}`;
     if (_elementFetchInFlight.has(key)) { return; }
     _elementFetchInFlight.add(key);
@@ -159,11 +159,11 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
 
   openDimBrowser: async (msg, ctx) => {
     const { panelKey, panel, config } = ctx;
-    const dimName = msg.dimName as string;
+    const dimName = msg.dimName;
     const currentSel = _dimSelections.get(panelKey)?.[dimName];
     // Initial: User-applied filter wins; otherwise the view subset (the
     // webview supplies currentElements from state.lastMatrix); otherwise empty.
-    const fromView = Array.isArray(msg.currentElements) ? (msg.currentElements as string[]) : [];
+    const fromView = msg.currentElements ?? [];
     const initialFromView = !currentSel || currentSel.kind !== 'elements';
     const initialSelection = currentSel?.kind === 'elements' ? currentSel.names : fromView;
     // The axis expression of THIS dimension, when it could be unambiguously
@@ -198,7 +198,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
       // the browser starts on raw element names while the grid beside it shows
       // aliases.
       initialAlias: typeof msg.alias === 'string' && msg.alias ? msg.alias : undefined,
-      hierSwitch: { taken: Array.isArray(msg.takenHiers) ? (msg.takenHiers as string[]) : [] },
+      hierSwitch: { taken: msg.takenHiers ?? [] },
       onSelect: (sel, displayAlias, hierName) => {
         // The user may have switched hierarchy in the browser: the selection
         // then belongs to another key, and the chip follows it.
@@ -266,21 +266,21 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
   clearDimSelection: async (msg, ctx) => {
     const { panelKey } = ctx;
     const selMap = _dimSelections.get(panelKey) ?? {};
-    delete selMap[msg.dimName as string];
+    delete selMap[msg.dimName];
     _dimSelections.set(panelKey, selMap);
   },
 
   clearDimFilter: async (msg, ctx) => {
     const { panelKey, panel } = ctx;
     const selMap = _dimSelections.get(panelKey) ?? {};
-    delete selMap[msg.dimName as string];
+    delete selMap[msg.dimName];
     _dimSelections.set(panelKey, selMap);
     post(panel, { type: 'dimSelectionUpdate', dimName: msg.dimName, selection: null, autoRefresh: true });
   },
 
   runInlineMdx: async (msg, ctx) => {
     const { panelKey, panel, cubeName, config } = ctx;
-    const mdx = (msg.mdx as string | undefined) ?? '';
+    const mdx = msg.mdx ?? '';
     if (!mdx.trim()) {
       post(panel, { type: 'error', message: vscode.l10n.t('MDX is empty.') });
       return;
@@ -294,7 +294,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
 
   openMdxRunner: async (msg, ctx) => {
     const { config } = ctx;
-    const mdx = (msg.mdx as string | undefined) ?? '';
+    const mdx = msg.mdx ?? '';
     if (!mdx || !config) {
       vscode.window.showWarningMessage(vscode.l10n.t('TM1: Cannot open MDX Runner — no server context.'));
       return;
@@ -311,8 +311,8 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     // newly-loaded children, instead of falling back to the view's saved
     // subset and losing the parent).
     const selMap = _dimSelections.get(panelKey) ?? {};
-    const dimName = msg.dimName as string;
-    const names = (msg.names as string[]) ?? [];
+    const dimName = msg.dimName;
+    const names = msg.names ?? [];
     if (names.length === 0) {
       delete selMap[dimName];
     } else {
@@ -324,7 +324,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     // that the next real refresh builds on it — sending an update back would
     // mean running a refresh for it that fetches nothing new.
     if (msg.silent === true) { return; }
-    const suppressColsOverride = msg.suppressColsOverride as boolean | undefined;
+    const suppressColsOverride = msg.suppressColsOverride;
     post(panel, {
       type: 'dimSelectionUpdate',
       dimName,
@@ -342,8 +342,8 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     // recorded so that a refresh of a NativeView too (which reads the
     // selection from THIS map, not from the webview state) builds on it.
     const selMap = _dimSelections.get(panelKey) ?? {};
-    const dimName = msg.dimName as string;
-    const expression = (msg.expression as string) ?? '';
+    const dimName = msg.dimName;
+    const expression = msg.expression ?? '';
     if (!expression) {
       delete selMap[dimName];
     } else {
@@ -403,11 +403,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
       const viewName = msg.existingViewName !== undefined
         ? (msg.existingViewName ?? undefined)
         : existingViewName;
-      // Accept both new (rowDims[]) and legacy (rowDim string) formats
-      const rowDims: string[] = (msg.rowDims as string[] | undefined)
-        ?? (msg.rowDim ? [msg.rowDim as string] : []);
-      const colDims: string[] = (msg.colDims as string[] | undefined)
-        ?? (msg.colDim ? [msg.colDim as string] : []);
+      const { rowDims, colDims } = msg;
       // Whether the user has set an explicit dim filter via the dim browser
       // embed is checked by `refreshCurrentLayout` itself (it re-reads
       // `_dimSelections` via `panelKey`) — no longer precomputed redundantly
@@ -426,14 +422,19 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
       // `refreshCurrentLayout` (view.ts).
       await refreshCurrentLayout(
         panelKey, panel, cubeName, viewName, isPriv, rowDims, colDims,
-        msg.titleAssignments ?? {}, (msg.dimSubsets ?? {}) as Record<string, string[]>,
+        msg.titleAssignments ?? {}, msg.dimSubsets ?? {},
         hasTitleOverride, !!msg.suppressRows, !!msg.suppressCols, config, msg.reqId, !!msg.keepUndo,
       );
     });
   },
 
+  // No await: the refresh message the button sends right after must already see the empty cache.
+  reloadPicklists: async (_msg, { config }) => {
+    disposePicklistStateForServer(config.serverUrl);
+  },
+
   exportCsv: async (msg) => {
-    await _saveCsvFile(msg.csv as string, msg.cubeName as string);
+    await _saveCsvFile(msg.csv, msg.cubeName);
   },
 
   fetchViews: async (msg, ctx) => {
@@ -449,22 +450,22 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
 
   fetchDimAliasDefs: async (msg, ctx) => {
     const { panel, config } = ctx;
-    const dimName = msg.dimName as string;
+    const dimName = msg.dimName;
     const aliases = await fetchDimAliasDefs(dimName, config);
     post(panel, { type: 'dimAliasDefs', dimName, aliases });
   },
 
   fetchDimAliasValues: async (msg, ctx) => {
     const { panel, config } = ctx;
-    const dimName = msg.dimName as string;
-    const alias = msg.alias as string;
+    const dimName = msg.dimName;
+    const alias = msg.alias;
     const values = await fetchDimAliasValues(dimName, alias, config);
     post(panel, { type: 'dimAliasValues', dimName, alias, values });
   },
 
   switchView: async (msg, ctx) => {
     const { panelKey, panel, cubeName, config } = ctx;
-    const viewName = (msg.viewName as string | undefined)?.trim();
+    const viewName = msg.viewName?.trim();
     const isPriv = !!msg.isPrivate;
     if (!viewName) { return; }
     await runSerializedRefresh(panelKey, async () => {
@@ -514,7 +515,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
 
   saveView: async (msg, ctx) => {
     const { panelKey, panel, cubeName, config, existingViewName, existingViewIsPrivate } = ctx;
-    const viewName = (msg.viewName as string | undefined)?.trim();
+    const viewName = msg.viewName?.trim();
     const isPrivate = !!msg.isPrivate;
     const overwrite = !!msg.overwrite;
     const rowDims: string[] = msg.rowDims ?? [];
@@ -537,7 +538,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
       // Baseline merge as with refreshData: all row+col dims keep
       // their view subsets, user edits win.
       const baseline: Record<string, { kind: 'elements'; names: string[] }> = {};
-      const dimSubsets = (msg.dimSubsets ?? {}) as Record<string, string[]>;
+      const dimSubsets = msg.dimSubsets ?? {};
       for (const d of Object.keys(dimSubsets)) {
         const names = dimSubsets[d];
         if (Array.isArray(names) && names.length > 0) {
@@ -561,7 +562,7 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
       // source of truth — survives a reopen-restore where host _dimSelections is
       // empty). Fold them in so _buildNativeViewBody persists multi-element title
       // subsets. See title-subset round-trip.
-      const titleSubsets = (msg.titleSubsets ?? {}) as Record<string, string[]>;
+      const titleSubsets = msg.titleSubsets ?? {};
       for (const d of Object.keys(titleSubsets)) {
         const names = titleSubsets[d];
         if (Array.isArray(names) && names.length > 0) {
@@ -610,16 +611,16 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     const { panel, cubeName, config } = ctx;
     const result = await handleCellEditMessage({
       cubeName,
-      dimensions: (msg.dimensions as string[]) ?? [],
-      coordinates: msg.coordinates as string[],
-      value: msg.value as number | string,
-      ri: msg.ri as number,
-      ci: msg.ci as number,
+      dimensions: msg.dimensions ?? [],
+      coordinates: msg.coordinates,
+      value: msg.value,
+      ri: msg.ri,
+      ci: msg.ci,
       config,
       // Sent along by the webview (`pickDefinitionForCell`, the same check as
       // the arrow) — `cellEditBulk` below passes this through ANALOGOUSLY,
       // but per target (see there).
-      picklistDef: (msg.picklistDef as string | null | undefined) ?? null,
+      picklistDef: msg.picklistDef ?? null,
     });
     post(panel, { type: 'cellEditResult', ...result });
     // The refresh that repaints totals and rule cells comes from the webview
@@ -630,12 +631,12 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
     const { panel, cubeName, config } = ctx;
     const result = await handleSpreadMessage({
       cubeName,
-      dimensions: (msg.dimensions as string[]) ?? [],
-      coordinates: (msg.coordinates as string[]) ?? [],
+      dimensions: msg.dimensions ?? [],
+      coordinates: msg.coordinates ?? [],
       method: msg.method as SpreadMethod,
       value: typeof msg.value === 'number' ? msg.value : 0,
-      ri: msg.ri as number,
-      ci: msg.ci as number,
+      ri: msg.ri,
+      ci: msg.ci,
       config,
     });
     post(panel, { type: 'spreadResult', ...result });
@@ -643,8 +644,8 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
 
   spreadBulk: async (msg, ctx) => {
     const { panel, cubeName, config } = ctx;
-    const targets = (msg.targets as Array<{ ri: number; ci: number; coordinates: string[] }>) ?? [];
-    const dimensions = (msg.dimensions as string[]) ?? [];
+    const targets = msg.targets ?? [];
+    const dimensions = msg.dimensions ?? [];
     const method = msg.method as SpreadMethod;
     const value = typeof msg.value === 'number' ? msg.value : 0;
     let okCount = 0;
@@ -671,11 +672,8 @@ export const cubeViewerTable: DispatchTable<WebviewToHost, CubeViewerCtx> = {
 
   cellEditBulk: async (msg, ctx) => {
     const { panel, cubeName, config } = ctx;
-    const targets = (msg.targets as Array<{
-      ri: number; ci: number; coordinates: string[]; value: number | string;
-      picklistDef?: string | null;
-    }>) ?? [];
-    const dimensions = (msg.dimensions as string[]) ?? [];
+    const targets = msg.targets ?? [];
+    const dimensions = msg.dimensions ?? [];
     let okCount = 0;
     let firstError: { ri: number; ci: number; error: WriteError } | null = null;
     // In order, and abort on the first error — like `spreadBulk`. There would

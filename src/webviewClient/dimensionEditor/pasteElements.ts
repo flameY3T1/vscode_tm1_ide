@@ -13,7 +13,7 @@ import { renderTree } from './tree';
 import { renderDetail } from './detail';
 import { nextOrder } from './pure';
 import { getL10n, fmt } from '../_shared/l10n';
-import { planPaste, type PasteSkip } from '../../dimensionEditor/pasteStructurePure';
+import { planPaste, type ElementClipboard, type PasteSkip } from '../../dimensionEditor/pasteStructurePure';
 
 const L = getL10n();
 
@@ -42,10 +42,9 @@ function describeSkips(skipped: PasteSkip[]): string {
  * existing element to a further hierarchy with 201, and a
  * differing type with 400 `ElementLeafTypeConflict`.
  */
-export function pasteClipboard(target: string | null): void {
+export function pasteClipboard(target: string | null, clip: ElementClipboard = state.clipboard): void {
   const data = state.data;
   if (!data) { return; }
-  const clip = state.clipboard;
   if (clip.elements.length === 0) { showInfo(L.clipboardEmpty); return; }
 
   // `data.elements` is a plain object in the webview, NOT a Map — the draft

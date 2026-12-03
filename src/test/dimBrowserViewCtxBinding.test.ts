@@ -181,7 +181,7 @@ describe('the parent list is ready when the menu opens', () => {
     const vorher = posts.length;
     els['ctx-show-parents']._h.click![0]!({});
     expect(posts.slice(vorher).filter((p) => p.type === 'fetchViewRows')).toHaveLength(1);
-    expect(viewPath.currentMdx()).toBe('{UNION({[d].[h].[sum]}, {[d].[h].Members}, ALL)}');
+    expect(viewPath.currentMdx()).toBe('{UNION({[d].[h].[sum]}, {[d].[h].MEMBERS}, ALL)}');
   });
 
   it('several parents: clicking the entry picks NOTHING', async () => {

@@ -42,6 +42,7 @@ function _makeCornerCells(rowAxisDims: string[], numHdrCols: number, hRow: HTMLT
       _applyColW(th, _rowDimWidth(dri));
       if (dri === numHdrCols - 1) th.style.borderRight = '2px solid var(--vscode-editorGroup-border)';
       th.innerHTML = '<span class="rowdim-head">' + escHtml(dimName) + '</span>';
+      th.title = dimName;
       const rz = document.createElement('div');
       rz.className = 'col-resizer';
       rz.dataset.colKey = '__rowdim__' + dri;

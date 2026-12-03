@@ -33,13 +33,13 @@ describe('the search follows the display alias', () => {
   it('writes the attribute name as the third argument', () => {
     const v = filt({ kind: 'pattern', pattern: 'north*', attr: 'SITENAME' });
     expect(storedMdx(v, 'aa', 'aa'))
-      .toBe('{TM1FILTERBYPATTERN({[aa].[aa].Members}, "north*", "SITENAME")}');
+      .toBe('{TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "north*", "SITENAME")}');
   });
 
   it('without an alias the two-argument form stays', () => {
     const v = filt({ kind: 'pattern', pattern: 'north*' });
     expect(storedMdx(v, 'aa', 'aa'))
-      .toBe('{TM1FILTERBYPATTERN({[aa].[aa].Members}, "north*")}');
+      .toBe('{TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "north*")}');
   });
 
   it('escapes the attribute name as a string literal (" doubled, ] kept)', () => {

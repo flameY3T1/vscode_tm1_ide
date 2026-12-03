@@ -109,7 +109,7 @@ export function registerDiagnostics(context: vscode.ExtensionContext): void {
       const refreshName = '}VSCode_SecurityRefresh';
       const { cancelled } = await runCancellableProcess(
         vscode.l10n.t('TM1: Security Refresh running…'), refreshName, cfg,
-        () => executeTransientProcess(cfg, { name: refreshName, prolog: 'SecurityRefresh;' }),
+        (tag) => executeTransientProcess(cfg, { name: refreshName, prolog: 'SecurityRefresh;' }, 0, tag),
         { includeTransient: true },
       );
       if (cancelled) {
@@ -138,7 +138,7 @@ export function registerDiagnostics(context: vscode.ExtensionContext): void {
       }
       const { cancelled } = await runCancellableProcess(
         vscode.l10n.t('TM1: Running SaveDataAll…'), processName, cfg,
-        () => executeTransientProcess(cfg, { name: processName, prolog: 'SaveDataAll;' }),
+        (tag) => executeTransientProcess(cfg, { name: processName, prolog: 'SaveDataAll;' }, 0, tag),
         { includeTransient: true },
       );
       if (cancelled) {

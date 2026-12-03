@@ -42,9 +42,9 @@ function layerMdx(layer: FilterLayer, inner: string, h: string): string {
       const terms: string[] = [];
       // The name only if NO attribute was chosen: whoever chooses one means
       // that one, and name hits would be an extra they did not order.
-      if (layer.withName) { terms.push(`INSTR(UCASE(${h}.CurrentMember.Name), ${needle}) > 0`); }
+      if (layer.withName) { terms.push(`INSTR(UCASE(${h}.CURRENTMEMBER.Name), ${needle}) > 0`); }
       for (const a of layer.attrs) {
-        terms.push(`INSTR(UCASE(${h}.CurrentMember.Properties("${escapeMdxString(a)}")), ${needle}) > 0`);
+        terms.push(`INSTR(UCASE(${h}.CURRENTMEMBER.PROPERTIES("${escapeMdxString(a)}")), ${needle}) > 0`);
       }
       // Nothing to ask means do not filter — `FILTER(set, )` would not be MDX.
       if (!terms.length) { return inner; }
@@ -54,7 +54,7 @@ function layerMdx(layer: FilterLayer, inner: string, h: string): string {
       // OR, not AND: "only N and C" means "N OR C". An empty type list
       // would yield an empty condition — the caller then creates no layer.
       const anyOf = layer.types
-        .map((t) => `${h}.CurrentMember.Properties("ELEMENT_TYPE") = "${ELEMENT_TYPE_CODE[t]}"`)
+        .map((t) => `${h}.CURRENTMEMBER.PROPERTIES("ELEMENT_TYPE") = "${ELEMENT_TYPE_CODE[t]}"`)
         .join(' OR ');
       return `{FILTER(${inner}, ${anyOf})}`;
     }
@@ -74,13 +74,13 @@ export function storedMdx(v: ViewState, dim: string, hier: string): string {
   let mdx: string;
   switch (v.base.kind) {
     case 'set': mdx = `{TM1SUBSETALL(${h})}`; break;
-    case 'tree': mdx = `{${h}.Members}`; break;
+    case 'tree': mdx = `{${h}.MEMBERS}`; break;
     // Verbatim. It is the answer, not an ingredient of it — every bracket
     // we put around it would be a claim about a foreign expression.
     case 'mdx': mdx = v.base.expr; break;
     // `IsNull(Parent)` is MDX error 501; the root test goes through the
     // empty parent name (live 11.8).
-    case 'roots': mdx = `{FILTER({${h}.Members}, ${h}.CurrentMember.Parent.Name = "")}`; break;
+    case 'roots': mdx = `{FILTER({${h}.MEMBERS}, ${h}.CURRENTMEMBER.PARENT.Name = "")}`; break;
     default: mdx = `{${v.base.names.map((n) => member(dim, hier, n)).join(',')}}`; break;
   }
   // Is a TREE WALK underneath everything, or a foreign set?
@@ -211,8 +211,8 @@ export function storedMdx(v: ViewState, dim: string, hier: string): string {
           break;
         }
         const sortBy = i.attr
-          ? `${h}.CurrentMember.Properties("${escapeMdxString(i.attr)}")`
-          : `${h}.CurrentMember.Name`;
+          ? `${h}.CURRENTMEMBER.PROPERTIES("${escapeMdxString(i.attr)}")`
+          : `${h}.CURRENTMEMBER.Name`;
         const DIRECTION = {
           'hier-asc': 'ASC', 'hier-desc': 'DESC', asc: 'BASC', desc: 'BDESC',
         } as const;
@@ -232,7 +232,9 @@ export function storedMdx(v: ViewState, dim: string, hier: string): string {
         }
         break;
       case 'rollup':
-        mdx = rollupMdx(mdx, i.member, i.ancestors, dim, hier);
+        mdx = 'at' in i
+          ? rollupCutMdx(mdx, i.member, i.at, dim, hier)
+          : rollupMdx(mdx, i.member, i.ancestors, dim, hier);
         break;
       case 'pick-parent':
         mdx = pickParentMdx(mdx, i.parent, i.at, dim, hier);
@@ -329,6 +331,45 @@ export function rollupMdx(
 }
 
 /**
+ * "Show all parents" on v12, which rejects `TM1ROLLUP`: ALL parents of the
+ * element, cut in above the row at `at` (`insertAtMdx`).
+ *
+ * The parent set is computed by the server, not fetched: every occurrence of
+ * the name in the hierarchy, each one's `.Parent`. `ANCESTORS(m, 1)` will not do
+ * — the parent functions answer per occurrence, and a bare name is the first
+ * one. `TM1FILTERBYPATTERN` narrows first because it is the fast one, the exact
+ * comparison after it drops what a `*` or `?` IN the name would let through
+ * (44 of 44 names live, regex and pattern characters included, with and
+ * without an alias on the dimension).
+ *
+ * Measured live on 12.5.9 (2026-11-21), 505,002 elements, an element under
+ * three parents, whole expression: 132 ms. The comparison alone, without the
+ * pattern in front: 607 ms. `CHILDREN ∩ {m}` over the hierarchy: 3.1 s. Parents
+ * as a literal: 86 ms, but that costs a request of its own before it. On 11.8
+ * the result equals `TM1ROLLUP` for 13 of 13 occurrences of two dimensions — it
+ * is not used there, `TM1ROLLUP` takes 1 ms.
+ */
+export function rollupCutMdx(
+  inner: string, member: string, at: number, dim: string, hier: string,
+): string {
+  const h = `[${escapeMdx(dim)}].[${escapeMdx(hier)}]`;
+  return insertAtMdx(inner, `{GENERATE(${memberOccurrencesMdx(h, member)}, {${h}.CURRENTMEMBER.PARENT})}`, at);
+}
+
+/**
+ * `set` in front of position `at` of `inner`, everything else untouched.
+ *
+ * `at === 0` gets the short form: `HEAD(M, 0)` is the EMPTY set (measured
+ * live), and `UNION` with it would be a detour around nothing.
+ */
+function insertAtMdx(inner: string, set: string, at: number): string {
+  if (at <= 0) { return `{UNION(${set}, ${inner}, ALL)}`; }
+  // `SUBSET` without a count runs to the end. A fixed count capped the rest: 1,212,201
+  // tuples cut to 1,000,000 with `1000000` (11.8 + 12.x, 2026-12-02, codexReview1130Probe.js).
+  return `{UNION({UNION({HEAD(${inner}, ${at})}, ${set}, ALL)}, {SUBSET(${inner}, ${at})}, ALL)}`;
+}
+
+/**
  * "Show parents" — the ONE chosen parent, above its
  * occurrence.
  *
@@ -350,17 +391,11 @@ export function rollupMdx(
  * What holds up is the CUT: `HEAD` up to the position, parent, `SUBSET` from
  * the position on. 6/6 edge cases green live — first row, last row, second
  * occurrence of the same name, count check 10 in / 11 out.
- *
- * `at === 0` gets the short form: `HEAD(M, 0)` is the EMPTY set (measured
- * live), and `UNION` with it would be a detour around nothing.
  */
 export function pickParentMdx(
   inner: string, parent: string, at: number, dim: string, hier: string,
 ): string {
-  const p = `{${member2(dim, hier, parent)}}`;
-  if (at <= 0) { return `{UNION(${p}, ${inner}, ALL)}`; }
-  // `1000000` means "from k to the end" for `SUBSET` (spec block A).
-  return `{UNION({UNION({HEAD(${inner}, ${at})}, ${p}, ALL)}, {SUBSET(${inner}, ${at}, 1000000)}, ALL)}`;
+  return insertAtMdx(inner, `{${member2(dim, hier, parent)}}`, at);
 }
 
 /**

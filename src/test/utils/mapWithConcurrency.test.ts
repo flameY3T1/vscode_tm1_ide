@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapWithConcurrency } from '../../utils/mapWithConcurrency';
+import { mapLimit as mapWithConcurrency } from '../../utils/mapLimit';
 
 const tick = (ms = 5) => new Promise<void>(r => setTimeout(r, ms));
 

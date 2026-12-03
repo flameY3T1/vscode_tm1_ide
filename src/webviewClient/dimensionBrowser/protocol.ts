@@ -326,6 +326,8 @@ export type WebviewToHost =
     }
   /** Open the dimension's attribute cube `}ElementAttributes_<dimName>` in the Cube Viewer. */
   | { type: 'openAttrCube'; dimName: string }
+  /** Re-check whether the attribute cube exists; answered with `setAttrCubeExists`. */
+  | { type: 'probeAttrCube'; dimName: string }
   /** Open the currently shown dimension/hierarchy in the Dimension Editor. */
   | { type: 'openDimensionEditor'; dimName: string; hierName: string }
   | { type: 'drillAncestors'; dimName: string; hierName: string; element: string; recursive: boolean }

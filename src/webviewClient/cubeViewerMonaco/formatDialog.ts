@@ -3,6 +3,7 @@
  * dimension, see it on the real values before applying. Display only — the
  * server never sees these formats (see `displayFormatPure`).
  */
+import { escCloses } from '../_shared/escCloses';
 import { state } from './state';
 import { getL10n, fmt } from '../_shared/l10n';
 import { formatTm1, validateTm1Format, type FormatProblem } from './tm1FormatPure';
@@ -329,8 +330,8 @@ export function wireFormatDialog(): void {
   d.toServer.addEventListener('click', () => { if (!d.toServer.disabled) { writeToServer(d.pattern.value); } });
   $('fmt-reset').addEventListener('click', () => commit(''));
   $('fmt-cancel').addEventListener('click', close);
+  escCloses(d.overlay, close);
   d.overlay.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); }
     if (e.key === 'Enter' && !d.apply.disabled) { e.preventDefault(); apply(); }
   });
 }

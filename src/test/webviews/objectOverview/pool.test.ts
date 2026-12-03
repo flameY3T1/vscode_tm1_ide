@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapPool } from '../../../webviews/objectOverview/pool';
+import { mapLimit as mapPool } from '../../../utils/mapLimit';
 
 describe('mapPool', () => {
   it('preserves order and never exceeds the limit', async () => {

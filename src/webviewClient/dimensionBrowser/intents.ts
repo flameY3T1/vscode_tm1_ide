@@ -115,8 +115,14 @@ export type Intent =
    * the element). It is NOT decorative extra: `TM1ROLLUP` hits via the
    * OCCURRENCE, and a bare name that does not hit makes the expression silently
    * do nothing.
+   *
+   * A v12 server has no `TM1ROLLUP` (12.5.9 answers `Invalid function`,
+   * measured 2026-11-21). There the intent carries `at` INSTEAD of the path:
+   * the parents are put in by the same cut as `pick-parent` — the position of
+   * the row in the set BENEATH this intent, valid for as long as the intent is
+   * in the stack.
    */
-  | { kind: 'rollup'; member: string; ancestors: string[] }
+  | ({ kind: 'rollup'; member: string } & ({ ancestors: string[] } | { at: number }))
   /**
    * "Show parent" - the ONE parent chosen by the user, above its occurrence.
    *

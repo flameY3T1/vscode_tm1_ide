@@ -64,7 +64,7 @@ export function registerTreeCommands(ctx: ActivationContext): void {
       // "process does not exist" diagnostics clear without an edit.
       invalidateCache();
       tiDiagnostics.refreshAll();
-      treeDataProvider.refresh();
+      treeDataProvider.refreshFromServer();
     }),
     vscode.commands.registerCommand('tm1.showControlObjects', toggleControlObjects),
     vscode.commands.registerCommand('tm1.hideControlObjects', toggleControlObjects),

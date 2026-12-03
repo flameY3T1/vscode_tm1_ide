@@ -1,5 +1,6 @@
 import type * as monacoType from 'monaco-editor';
 import { KNOWN_SIGNATURES } from '../../tiLogicVisualizer/tiSignatures';
+import { RULES_FUNCTION_KEYS } from '../../tiLogicVisualizer/rulesFunctions';
 import {
   buildSignatureLabel,
   buildSnippetInsertText,
@@ -16,57 +17,6 @@ const MD_LABELS = markdownDocLabelsFromL10n(L);
 /** Injected by the host from the panel's connection; picks the 3.1.0 IBM doc page over 2.1.0. */
 const V12 = (globalThis as unknown as { __v12?: boolean }).__v12 === true;
 
-/**
- * Functions the rule editor offers, keyed lowercase.
- *
- * This is an ALLOWLIST, unlike the TI editor which filters by `!sig.rulesOnly`.
- * New signatures therefore show up in TI on their own but must be added here by
- * hand — which is how ROUNDP stayed missing. `ruleFunctionAllowlist.test.ts`
- * guards both directions: no key without a signature, no rulesOnly function left
- * out. Membership follows IBM's own wording ("valid in both rules and
- * TurboIntegrator processes"); TI-only functions must NOT be listed.
- *
- * DB is deliberately absent: it has no entry in `KNOWN_SIGNATURES` and is pushed
- * as an explicit suggestion in `registerWordCompletions` instead. Listing it here
- * did nothing.
- *
- * NValue and SValue are deliberately absent too, and for a different reason: they
- * are not functions but TurboIntegrator LOCAL VARIABLES, meaningful only when
- * `DatasourceType='VIEW'` (IBM docs, `?topic=variables-nvalue` / `?topic=tlv-svalue`).
- * They live in `tiLogicVisualizer/tiSystemVars.ts` and belong to TI, not to rules.
- *
- * Exported for that test.
- */
-export const RULES_FUNCTION_KEYS = new Set([
-  'cellgetn', 'cellgets', 'cellputn', 'cellputs',
-  'cellisupdateable',
-  'attrs', 'attrn',
-  'elementindex', 'elementname', 'elementlevel',
-  'elementcomponent', 'elementcomponentcount', 'elementweight',
-  'elementtype', 'elementparent', 'elementparentcount',
-  'dimsiz', 'dimnm', 'dimix', 'dtype', 'dnlev', 'dnext',
-  'elpar', 'elparn', 'elcomp', 'elcompn', 'elweight', 'ellev',
-  'elisanc', 'elispar', 'eliscomp',
-  'elementfirst', 'elementnext', 'elementisancestor', 'elementiscomponent', 'elementisparent',
-  'hierarchy', 'hierarchycount', 'hierarchyindex', 'hierarchyn',
-  'consolidatechildren', 'consolidatedavg', 'consolidatedcount', 'consolidatedcountunique',
-  'consolidatedmax', 'consolidatedmin',
-  'undef', 'undefvals', 'undefinedcellvalue', 'isundefinedcellvalue', 'isleaf', 'stet',
-  'cellvaluen', 'cellvalues',
-  'str', 'trim', 'long', 'scan', 'subst', 'upper', 'lower',
-  'char', 'code', 'fill', 'capit', 'delet', 'insrt', 'numbr',
-  'int', 'round', 'abs', 'mod', 'max', 'min', 'exp', 'sign',
-  'log', 'ln', 'sqrt', 'sin', 'cos', 'tan', 'acos', 'asin', 'atan',
-  'fv', 'pv', 'paymt',
-  'now', 'today', 'date', 'dates', 'time', 'dayno', 'month', 'year', 'day',
-  'timst',
-  'isund',
-  'numbertostring', 'stringtonumber', 'expand',
-  'rand',
-  // Live gegen die IBM-Doku geprueft (2026-08-07): 'valid in both rules and
-  // TurboIntegrator processes'.
-  'roundp', 'elementcount', 'elementattrn', 'elementattrs', 'levelcount', 'codew', 'tabdim',
-]);
 
 const SECTION_KEYWORDS = [
   { label: 'FEEDERS',     insert: 'FEEDERS;',     detail: 'Rules Section' },

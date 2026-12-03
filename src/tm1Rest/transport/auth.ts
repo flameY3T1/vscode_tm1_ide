@@ -2,6 +2,7 @@
 // Authentication header construction + TM1 session-cookie parsing.
 
 import * as http from 'http';
+import { randomUUID } from 'crypto';
 import type { Tm1Config } from './types';
 
 // `__EXT_VERSION__` is replaced at bundle time by esbuild `define` from
@@ -16,6 +17,25 @@ const _version: string =
 
 /** User-Agent / TM1-SessionContext value so requests are identifiable in /Threads and tm1server.log. */
 export const EXT_CLIENT_ID = `vscode-tm1-ide/${_version}`;
+
+/**
+ * Context headers that name ONE execution. TM1 11.8 shows the header of each
+ * request on its own thread (`/Threads` Context), so two runs of one process in
+ * one session stay apart. v12 keeps it per session, last request wins
+ * (both measured 2026-11-28) — there the async request id does it (`executionTag.ts`).
+ */
+export function newRunContext(): string {
+  return `${EXT_CLIENT_ID} run-${randomUUID().slice(0, 8)}`;
+}
+
+/** True for a context built by {@link newRunContext} (any run, not only ours). */
+export function isRunContext(context: string | undefined): boolean {
+  return /\srun-\S+$/.test(context ?? '');
+}
+
+export function runContextHeaders(context: string): Record<string, string> {
+  return { 'TM1-SessionContext': context, 'TM1-Session-Context': context };
+}
 
 /**
  * Builds the Authorization header value for the given config.
@@ -62,6 +82,15 @@ export function buildHeaders(
     'Content-Type': 'application/json',
     Accept: 'application/json',
     'User-Agent': EXT_CLIENT_ID,
+    // TM1 stores this header verbatim as Session.Context and shows it in
+    // /Threads (and tm1server.log), so it is the plain client id for EVERY
+    // auth type. CAM used to send a `{CAMNamespace, Client}` JSON blob here,
+    // which turned the monitor's Context column into unreadable JSON — and it
+    // was never needed: the namespace travels in the Authorization credential
+    // (`user:password:namespace`, see buildAuth). Only a process run replaces
+    // it via `extraHeaders`, to name itself (see `runContextHeaders`).
+    'TM1-SessionContext': EXT_CLIENT_ID,
+    'TM1-Session-Context': EXT_CLIENT_ID,
     ...extraHeaders,
   };
   if (cookie) {
@@ -75,14 +104,6 @@ export function buildHeaders(
   } else {
     headers['Authorization'] = buildAuth(cfg);
   }
-  // TM1 stores this header verbatim as Session.Context and shows it in
-  // /Threads (and tm1server.log), so it must stay the plain client id for
-  // EVERY auth type. CAM used to send a `{CAMNamespace, Client}` JSON blob
-  // here, which turned the monitor's Context column into unreadable JSON —
-  // and it was never needed: the namespace travels in the Authorization
-  // credential (`user:password:namespace`, see buildAuth).
-  headers['TM1-SessionContext']  = EXT_CLIENT_ID;
-  headers['TM1-Session-Context'] = EXT_CLIENT_ID;
   // Impersonating someone else's view (v11, administrator only). SENT
   // DELIBERATELY on EVERY request, not just at login: if only the login
   // carries the header and TM1, against expectation, evaluates it per

@@ -31,10 +31,8 @@ export class ProcessTemplateEditorManager {
       html: (webview, extensionUri) => getProcessTemplateEditorHtml(webview, extensionUri, tpl),
       onDispose: () => { disposed = true; },
       onMessage: async (msg) => {
-        // The host does NOT detach the receivers on close (see its
-        // header comment). Without this guard the return path below would write
-        // `panel.title` on a dead panel.
-        if (disposed || !msg) { return; }
+        // The host drops messages after close; `disposed` only matters after an await.
+        if (!msg) { return; }
         if (msg.type === 'cancel') { panel!.dispose(); return; }
         if (msg.type === 'save') {
           if (!msg.name || !msg.name.trim()) { vscode.window.showErrorMessage(vscode.l10n.t('Name required.')); return; }

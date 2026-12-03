@@ -18,7 +18,7 @@ import {
 } from '../webviewClient/dimensionBrowser/viewPath';
 import { flashBanner } from '../webviewClient/dimensionBrowser/banner';
 
-const S = '{[aa].[aa].Members}';
+const S = '{[aa].[aa].MEMBERS}';
 let posted: { type: string; requestId?: number }[] = [];
 const post = (m: unknown) => { posted.push(m as never); };
 const zeile = (name: string) => ({

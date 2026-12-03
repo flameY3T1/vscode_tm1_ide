@@ -11,7 +11,7 @@
 import { apiRequest, assertOk } from './client';
 import type { Tm1Config } from './transport/types';
 import { buildBaseUrl } from './transport/urlBuilder';
-import { parseBodySafe, type ODataValueEnvelope } from './parseRest';
+import { parseBody, parseBodySafe, type ODataValueEnvelope } from './parseRest';
 
 /**
  * Default per-page timeout. The global `apiRequest` default is 30 s, which is
@@ -198,7 +198,8 @@ export async function fetchAllPages<T>(
     if (!res) { res = await apiRequest('GET', next, undefined, opts.timeoutMs ?? DEFAULT_PAGE_TIMEOUT_MS, config); }
     if (opts.label) { assertOk(res, opts.label); }
     else if (res.statusCode >= 300) { break; }
-    const env = parseBodySafe<ODataPage<T>>(res, {});
+    // Strict mode: an unreadable body is an error, never an empty collection.
+    const env = opts.label ? parseBody<ODataPage<T>>(res) : parseBodySafe<ODataPage<T>>(res, {});
     res = undefined;
     const rows = env.value ?? [];
     seen += rows.length;

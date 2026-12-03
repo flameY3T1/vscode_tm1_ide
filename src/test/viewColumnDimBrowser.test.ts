@@ -43,6 +43,7 @@ import {
   openDimensionBrowser, initializeDimensionBrowser, disposeDimensionBrowserForServer,
 } from '../commands/dimension/dimensionBrowser';
 import { listDimensionNames, listHierarchyNames } from '../tm1Rest/dimensionApi';
+import { getHtml } from '../commands/dimension/dimensionBrowserWebview';
 
 const CONFIG = {
   serverUrl: 'http://tm1:8001',
@@ -122,5 +123,16 @@ describe('dimension browser — column choice', () => {
     // dragged it.
     expect(panel.reveal).toHaveBeenCalled();
     expect(panel.reveal.mock.calls[0]).toEqual([]);
+  });
+
+  // The webview writes "show all parents" differently on v12 (no TM1ROLLUP) and
+  // learns the generation from the page it is served — a flag nobody passes on
+  // would leave the action broken there without any test noticing.
+  it('tells the page whether the server is v12', async () => {
+    await openDimensionBrowser('D', CONFIG);
+    expect((getHtml as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[2]).toBe(false);
+    disposeDimensionBrowserForServer(CONFIG.serverUrl);
+    await openDimensionBrowser('D', { ...CONFIG, version: 'v12' } as never);
+    expect((getHtml as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[2]).toBe(true);
   });
 });

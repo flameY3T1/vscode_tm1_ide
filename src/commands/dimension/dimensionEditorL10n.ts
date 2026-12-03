@@ -84,6 +84,7 @@ export function buildDimensionEditorL10n(): L10nMap {
     noDataLoaded: vscode.l10n.t('No data loaded'),
     elementNotFound: vscode.l10n.t('Element not found'),
     copyNameTitle: vscode.l10n.t('Copy name'),
+    copyMdxMenu: vscode.l10n.t('Copy as MDX member'),
     copy: vscode.l10n.t('Copy'),
     typeLabel: vscode.l10n.t('Type'),
     deleteElementTitle: vscode.l10n.t('Delete element'),

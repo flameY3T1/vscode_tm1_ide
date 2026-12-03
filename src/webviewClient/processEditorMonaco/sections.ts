@@ -29,6 +29,9 @@ export function switchToSection(section: SectionKey): void {
     p.classList.toggle('active', p.id === 'panel-code');
   });
   applyBreakpointDecorations(section);
+  // Measure now, not only next frame: a jump from the linter/references tab reveals
+  // right after this, and a still-0px editor centers the line at the very top.
+  editor.layout();
   requestAnimationFrame(() => editor.layout());
 }
 

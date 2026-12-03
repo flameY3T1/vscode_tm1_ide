@@ -31,7 +31,7 @@ describe('preview is not a layer', () => {
   it('fetches with the preview layer', () => {
     startView('aa', 'aa', post);
     previewLayer({ kind: 'pattern', pattern: 'bahn*' });
-    expect(mdx().at(-1)).toContain('TM1FILTERBYPATTERN({[aa].[aa].Members}, "bahn*")');
+    expect(mdx().at(-1)).toContain('TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "bahn*")');
   });
 
   it('the next preview REPLACES the previous one instead of stacking', () => {

@@ -3,15 +3,16 @@ import * as vscode from 'vscode';
 import type { OverviewConfig } from '../webviews/objectOverview/overviewManager';
 import type { ColumnDef, ColumnPatch, KpiDef } from '../webviews/objectOverview/overviewTypes';
 import { NO_VALUE } from '../webviews/objectOverview/overviewCellsPure';
-import { mapPool } from '../webviews/objectOverview/pool';
+import { mapLimit } from '../utils/mapLimit';
 import { walkApplications, getDocumentContent, fetchServerName, type AppTreeEntry } from '../tm1Rest/applicationsApi';
 import { fetchNames } from '../providers/fetchNames';
 import { formatBytes } from '../cubeStats/cubeStatsApi';
 import { getServerIdByUrl } from '../serverState/state';
 import { openAppDocument } from './applicationCommands';
 import { errMsg } from '../utils/errMsg';
+import { normalizeElementName } from '../utils/tm1ElementName';
 import {
-  appRowId, buildAppKpis, buildAppRows, missingRefs, refLabel, scanWorkbook, tm1NameKey,
+  appRowId, buildAppKpis, buildAppRows, missingRefs, refLabel, scanWorkbook,
   DEFINED_NAMES, type WorkbookRef,
 } from './applicationOverviewPure';
 
@@ -65,8 +66,8 @@ export function buildApplicationOverviewConfig(): OverviewConfig {
         fetchNames('Cubes', cfg),
         fetchNames('Dimensions', cfg),
       ]);
-      const cubes = new Set(cubeNames.map(tm1NameKey));
-      const dims = new Set(dimNames.map(tm1NameKey));
+      const cubes = new Set(cubeNames.map(normalizeElementName));
+      const dims = new Set(dimNames.map(normalizeElementName));
       // An empty name list means the fetch failed (fetchNames swallows errors):
       // judging against it would flag every reference as missing.
       const canJudge = cubes.size > 0 && dims.size > 0;
@@ -76,7 +77,7 @@ export function buildApplicationOverviewConfig(): OverviewConfig {
       const BATCH = 12;
       for (let i = 0; i < workbooks.length; i += BATCH) {
         const patches: ColumnPatch[] = [];
-        await mapPool(workbooks.slice(i, i + BATCH), 6, async (e) => {
+        await mapLimit(workbooks.slice(i, i + BATCH), 6, async (e) => {
           const id = appRowId(e);
           try {
             const refs = await scanWorkbook(await getDocumentContent(e.folderPath, e.id, e.isPrivate, cfg));

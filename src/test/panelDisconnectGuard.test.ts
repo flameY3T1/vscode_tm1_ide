@@ -105,7 +105,7 @@ const GEPRUEFTE_VARIABLEN: ReadonlyArray<{ file: string; ausdruck: string; gebil
   { file: 'src/commands/dimension/dimensionBrowser.ts', ausdruck: 'panelKey',
     gebildet: '`${cfg.serverUrl}::dim#…` bzw. `::sel#<n>`' },
   { file: 'src/webviews/consolidationCompareWebview.ts', ausdruck: 'key',
-    gebildet: 'const key = `${cfg.serverUrl}::cc#${dim}`' },
+    gebildet: 'const key = `${cfg.serverUrl}::@${identityTag(cfg)}:cc#${dim}`' },
   { file: 'src/commands/messageLogAnalysis.ts', ausdruck: 'key',
     gebildet: 'const key = serverCfg.serverUrl' },
   { file: 'src/commands/messageLogStartup.ts', ausdruck: 'key',

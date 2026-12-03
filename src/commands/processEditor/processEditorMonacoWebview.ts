@@ -354,7 +354,6 @@ const PROCESS_EDITOR_CSS = `
   body.debug-running .toolbar button.icon-btn.debug-only.stop { display: inline-flex; }
   body.debug-running .edit-only,
   body.debug-paused  .edit-only { display: none; }
-  body.executing #btn-execute { opacity: 0.45; pointer-events: none; }
   body.loading #btn-debug { opacity: 0.45; pointer-events: none; }
   .debug-status { font-size: 11px; color: var(--vscode-foreground); margin-right: 8px; }
   .debug-status.has-error { color: var(--vscode-errorForeground); font-weight: 600; }

@@ -22,6 +22,8 @@ import { directChildConsolidations } from './collapse';
 import { showContextMenu, type ContextMenuItem } from './contextMenu';
 import { buildDefaultMemberItems } from './defaultMemberMenu';
 import { getL10n, fmt } from '../_shared/l10n';
+import { writeClipboard } from '../_shared/clipboardWrite';
+import { hierKey, memberMdxRef } from '../../utils/hierKeyPure';
 
 export {};
 
@@ -345,9 +347,16 @@ function openRowMenu(x: number, y: number, parent: string | null, name: string):
       items.push({ label: fmt(L, 'pasteAsSibling', n), onClick: () => _pasteClipboard(parent) });
     }
   }
+  // Same two copy entries as the Dimension Browser's menu.
+  const hier = state.data?.hierName ?? '';
+  const dim = state.data?.dimName ?? '';
+  items.push(
+    { separator: true },
+    { label: L.copyNameTitle, onClick: () => { void writeClipboard(name); } },
+    { label: L.copyMdxMenu, onClick: () => { void writeClipboard(memberMdxRef(hierKey(dim, hier), name)); } },
+  );
   // Default member: a block of its own, set apart by a separator.
   items.push({ separator: true });
-  const hier = state.data?.hierName ?? '';
   const onServer = !!state.data?.snapshot?.perHier?.[hier]?.elements?.some(
     (e: { name: string }) => e.name.toLowerCase() === name.toLowerCase(),
   );

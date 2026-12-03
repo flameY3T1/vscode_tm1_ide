@@ -53,7 +53,7 @@ export async function executeCommand(cfg?: Tm1Config): Promise<void> {
   // while the TI ran on and its result and log were thrown away.
   const { result, cancelled } = await runCancellableProcess(
     vscode.l10n.t('TM1: Executing "{0}"...', processName), processName, cfg,
-    () => executeProcess(processName, parameters, cfg),
+    (tag) => executeProcess(processName, parameters, cfg, tag),
   );
 
   if (cancelled || !result) {

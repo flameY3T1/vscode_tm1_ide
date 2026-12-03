@@ -1,4 +1,5 @@
 import { LintDiagnose } from '../../lintTypes';
+import { stripStringLiterals } from '../helpers/parse';
 
 /**
  * Numeric value of each ProcessExit*() function, measured 2026-10-29 with
@@ -60,7 +61,7 @@ const label = (fn: string | undefined) => (fn ? `${fn}()` : 'no ProcessExit code
  */
 export function checkProcessReturnLiterals(rawCode: string | undefined, diagnostics: LintDiagnose[]): void {
   if (!rawCode || !/ExecuteProcess/i.test(rawCode)) { return; }
-  const lines = rawCode.split('\n').map((l) => markCalls(l.replace(/'(?:[^']|'')*'/g, "''").replace(/#.*$/, '')));
+  const lines = rawCode.split('\n').map((l) => markCalls(stripStringLiterals(l).replace(/#.*$/, '')));
   const subjects = [escape(CALL)];
   for (const l of lines) {
     const a = ASSIGN_RE.exec(l);

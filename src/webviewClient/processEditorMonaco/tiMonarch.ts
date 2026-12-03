@@ -1,4 +1,20 @@
 import type * as monacoType from 'monaco-editor';
+import { defineVscodeThemes } from '../_shared/monacoVscodeTheme';
+
+/** Monarch token -> scope of syntaxes/ti.tmLanguage.json, so a theme colors both editors alike. */
+const TOKEN_SCOPES: Record<string, string> = {
+  'comment': 'comment.line.number-sign.ti',
+  'comment.header': 'comment.line.pro-header.ti',
+  'string': 'string.quoted.single.ti',
+  'number': 'constant.numeric.ti',
+  'keyword': 'keyword.other.unit.ti',
+  'keyword.control': 'keyword.control.ti',
+  // One Monarch bucket for all builtins: the grammar's cube/cell split is not available here.
+  'type.identifier': 'support.function.system.ti',
+  'identifier': 'variable.other.readwrite.ti',
+  'metatag': 'entity.name.section.ti',
+  'operator': 'keyword.operator.ti',
+};
 
 const CONTROL_FLOW = [
   'IF', 'ELSE', 'ELSEIF', 'ENDIF',
@@ -66,10 +82,8 @@ export function registerTiLanguage(
     },
   });
 
-  monaco.editor.defineTheme('ti-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
+  defineVscodeThemes(monaco, 'ti', {
+    dark: [
       { token: 'comment', foreground: '6a9955', fontStyle: 'italic' },
       { token: 'comment.header', foreground: '808080' },
       { token: 'string', foreground: 'ce9178' },
@@ -81,13 +95,7 @@ export function registerTiLanguage(
       { token: 'metatag', foreground: '4ec9b0', fontStyle: 'bold' },
       { token: 'operator', foreground: 'd4d4d4' },
     ],
-    colors: {},
-  });
-
-  monaco.editor.defineTheme('ti-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [
+    light: [
       { token: 'comment', foreground: '008000', fontStyle: 'italic' },
       { token: 'comment.header', foreground: '808080' },
       { token: 'string', foreground: 'a31515' },
@@ -98,6 +106,5 @@ export function registerTiLanguage(
       { token: 'identifier', foreground: '001080' },
       { token: 'metatag', foreground: '267f99', fontStyle: 'bold' },
     ],
-    colors: {},
-  });
+  }, TOKEN_SCOPES);
 }

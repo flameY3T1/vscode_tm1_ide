@@ -598,6 +598,7 @@
   "Discard all unsaved changes?": "Odrzucić wszystkie niezapisane zmiany?",
   "Discard entry": "Odrzuć wpis",
   "Discard the entry for \"{0}\"?": "Odrzucić wpis „{0}”?",
+  "\"{0}\" runs more than once on this server, and TM1 cannot tell the runs apart. Cancel the right one under \"Show Server Activity (Threads / Jobs)\".": "„{0}” działa na tym serwerze więcej niż raz, a TM1 nie potrafi rozróżnić przebiegów. Anuluj właściwy w „Pokaż aktywność serwera (wątki / zadania)”.",
   "Disconnected — click to connect": "Rozłączono — kliknij, aby połączyć",
   "Disconnected — right-click → Connect": "Rozłączono — kliknij prawym przyciskiem → Połącz",
   "Discover databases…": "Wykryj bazy danych…",
@@ -3407,5 +3408,8 @@
   "{0} more rows not shown. Raise tm1.tests.maxDiffRows to keep more.": "{0} kolejnych wierszy nie pokazano. Zwiększ tm1.tests.maxDiffRows, aby zachować więcej.",
   "The server answered OK but did not store \"{0}\". This server does not accept a change to this parameter.": "Serwer odpowiedział OK, ale nie zapisał „{0}”. Ten serwer nie przyjmuje zmiany tego parametru.",
   "No chore named \"{0}\" on this server.": "Na tym serwerze nie ma zadania (chore) o nazwie „{0}”.",
-  "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.": "Na tym serwerze nie ma zadania (chore) o nazwie „{0}”. Istnieje proces o tej nazwie, ale StartupChores przyjmuje tylko zadania."
+  "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.": "Na tym serwerze nie ma zadania (chore) o nazwie „{0}”. Istnieje proces o tej nazwie, ale StartupChores przyjmuje tylko zadania.",
+  "Server checks for this file run against \"{0}\".": "Kontrole serwera dla tego pliku działają na „{0}”.",
+  "No server": "Brak serwera",
+  "Server checks are off for this file: it lies in no git folder of a connected server, and more than one server is connected.": "Kontrole serwera są wyłączone dla tego pliku: nie leży w żadnym folderze git połączonego serwera, a połączony jest więcej niż jeden serwer."
 }

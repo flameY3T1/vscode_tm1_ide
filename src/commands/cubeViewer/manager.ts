@@ -1,5 +1,6 @@
 import { setPanelIcon } from '../../webviews/panelIcons';
 import { muteWebviewOnDispose } from '../../webviews/webviewPanelHost';
+import { answerThemeTokens } from '../../webviews/themeTokenColors';
 import { runWithAbortSignal } from '../../tm1Rest/transport/abortScope';
 import * as vscode from 'vscode';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
@@ -16,6 +17,7 @@ import { _fetchCubeDimensions, _fetchCubeHierarchies, _fetchViewAxisConfig, type
 import { fetchViewDimAliases } from './alias';
 import { _handleMessage, clearPanelMessagingState } from './messaging';
 import { invalidateDimStructure } from './dimStructCache';
+import { disposePicklistStateForServer } from './picklistWiring';
 import { errMsg } from '../../utils/errMsg';
 import { registerWindow, unregisterWindow } from '../../workbench/windowRegistry';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
@@ -52,6 +54,8 @@ export class CubeViewerManager {
     // "Shows in the current WebviewPanel.viewColumn if undefined") — an open
     // viewer should not migrate back to the main window when reopened.
     if (existing) { existing.reveal(); return; }
+    // A new viewer reads picklists fresh: an attribute added since the last open was invisible until reconnect.
+    disposePicklistStateForServer(serverKey);
 
     const title = cubeViewerTitle(formatServerLabel(config?.serverUrl, getServerNameByUrl), cubeName, existingViewName);
     const panel = vscode.window.createWebviewPanel(
@@ -89,6 +93,7 @@ export class CubeViewerManager {
 
     const msgSub = panel.webview.onDidReceiveMessage(async (msg: WebviewToHost) => {
       if (!msg?.type) { return; }
+      if (answerThemeTokens(panel.webview, msg)) { return; }
       // Webview signals all listeners are registered (again after a reload).
       if (msg.type === 'webviewReady') {
         webviewReady = true;

@@ -116,7 +116,7 @@ function applyOpenedView(v: OpenedView): boolean {
  */
 function applyViewAliases(dimAliases: Record<string, string> | undefined): void {
   state.dimAliases = { ...(dimAliases ?? {}) };
-  state.aliasMaps = {};
+  state.aliasMaps = nameMap();
   fetchActiveAliasValues();
 }
 
@@ -244,9 +244,7 @@ function _onInitData(msg: InitData): void {
   }
 }
 
-function _onCellEditResult(msg: {
-  ri: number; ci: number; ok: boolean; error?: { kind?: string; message?: string };
-}): void {
+function _onCellEditResult(msg: Extract<HostToWebview, { type: 'cellEditResult' }>): void {
   const td = document.querySelector<HTMLTableCellElement>(
     `td[data-ri="${msg.ri}"][data-ci="${msg.ci}"]`,
   );
@@ -310,7 +308,7 @@ const SPREAD_KIND_LABELS: Record<string, string> = {
   'network':       L.networkError,
 };
 
-function _onSpreadResult(msg: { ok: boolean; error?: { kind?: string; message?: string } }): void {
+function _onSpreadResult(msg: Extract<HostToWebview, { type: 'spreadResult' }>): void {
   if (msg.ok) {
     showToast(L.spreadOk, 'success');
     return;
@@ -321,10 +319,7 @@ function _onSpreadResult(msg: { ok: boolean; error?: { kind?: string; message?: 
   showToast(`${label}: ${text}`, 'error');
 }
 
-function _onSpreadBulkResult(msg: {
-  ok: boolean; okCount: number; totalCount: number;
-  firstError?: { ri: number; ci: number; error: { kind?: string; message?: string } } | null;
-}): void {
+function _onSpreadBulkResult(msg: Extract<HostToWebview, { type: 'spreadBulkResult' }>): void {
   if (msg.ok) {
     showToast(fmt(L, 'spreadOkCount', msg.okCount), 'success');
     return;
@@ -403,10 +398,7 @@ function _clearPendingPasteMarkers(restoreText: boolean): void {
   });
 }
 
-function _onCellEditBulkResult(msg: {
-  ok: boolean; okCount: number; totalCount: number;
-  firstError?: { ri: number; ci: number; error: { kind?: string; message?: string } } | null;
-}): void {
+function _onCellEditBulkResult(msg: Extract<HostToWebview, { type: 'cellEditBulkResult' }>): void {
   if (msg.ok) {
     // The host only tallies writes and does not know the reason - the sender
     // (`bulkWrite.ts`) remembers it, so that "cleared" is not reported as
@@ -897,7 +889,10 @@ export function doRefresh(suppressColsOverride?: boolean, keepUndo = false): voi
 
 export function wireButtons(): void {
   const r = getRefs();
-  r.btnRefresh.addEventListener('click', () => doRefresh());
+  r.btnRefresh.addEventListener('click', () => {
+    vscode.postMessage({ type: 'reloadPicklists' });
+    doRefresh();
+  });
 
   // Axis swap sits on the divider between the row zone and the column zone.
   document.getElementById('btn-swap-axes')?.addEventListener('click', () => swapAxes());

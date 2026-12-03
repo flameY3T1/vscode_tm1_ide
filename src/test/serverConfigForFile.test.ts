@@ -9,12 +9,15 @@ const configs: Record<string, { serverUrl: string; username: string }> = {
   a2: { serverUrl: 'https://a', username: 'other' },
   // Same URL AND same user as "a": only object identity tells them apart.
   a3: { serverUrl: 'https://a', username: 'u' },
+  // Another server whose git folder resolves to the same one as "a".
+  c: { serverUrl: 'https://c', username: 'u' },
 };
-const names: Record<string, string> = { a: 'A', b: 'B', a2: 'A2', a3: 'A3' };
+const names: Record<string, string> = { a: 'A', b: 'B', a2: 'A2', a3: 'A3', c: 'A' };
 const repos: Record<string, string> = { a: '/repo', b: '/repo/A' };
 
+let connected = ['a', 'b', 'a2', 'a3'];
 vi.mock('../serverState/state', () => ({
-  getConnectedIds: () => ['a', 'b', 'a2', 'a3'],
+  getConnectedIds: () => connected,
   getServerConfig: (id: string) => configs[id],
 }));
 vi.mock('../serverState/profiles', () => ({
@@ -27,7 +30,7 @@ vi.mock('../tm1Client', () => ({ getConfig: () => ({ serverUrl: 'https://active'
 // tm1Rest/ modules import tm1Rest/client directly; same doubles there (docs/architecture/import-rules.md).
 vi.mock('../tm1Rest/client', async () => await import('../tm1Client'));
 
-import { resolveDir, serverConfigForFile, serverConfigForFileStrict, serverConfigForUri } from '../providers/serverConfigForFile';
+import { boundServerForUri, resolveDir, serverConfigForFile, serverConfigForFileStrict, serverConfigForUri } from '../providers/serverConfigForFile';
 
 describe('serverConfigForFile', () => {
   it('picks the server whose git folder holds the file, deepest folder first', () => {
@@ -86,5 +89,41 @@ describe('serverConfigForFile', () => {
     expect(serverConfigForUri(uri('/b/processes/x.ti')).serverUrl).toBe('https://b');
     expect(serverConfigForUri(uri('/repo/A/processes/x.ti', 'file')).serverUrl).toBe('https://a');
     expect(serverConfigForUri(uri('/gone/processes/x.ti')).serverUrl).toBe('https://active');
+  });
+
+  // Outside every git folder with several connections, the active one is a
+  // guess; linting against the wrong server flooded the file with errors.
+  it('binds a file only without guessing', () => {
+    const uri = (p: string, scheme = 'file') => ({ scheme, path: p, fsPath: p }) as never;
+    expect(boundServerForUri(uri('/repo/A/B/x.ti'))?.id).toBe('b');
+    expect(boundServerForUri(uri('/b/processes/x.ti', 'tm1-server'))?.id).toBe('b');
+    expect(boundServerForUri(uri('/elsewhere/x.pro'))).toBeUndefined();
+    connected = ['a2'];
+    try {
+      expect(boundServerForUri(uri('/elsewhere/x.pro'))?.id).toBe('a2');
+      connected = [];
+      expect(boundServerForUri(uri('/elsewhere/x.pro'))).toBeUndefined();
+      // A diff of a disconnected server must not fall over to the one still connected.
+      connected = ['b'];
+      expect(boundServerForUri(uri('/gone/processes/x.ti', 'tm1-server'))).toBeUndefined();
+    } finally {
+      connected = ['a', 'b', 'a2', 'a3'];
+    }
+  });
+
+  it('binds nothing when two servers share the deepest folder, in either order', () => {
+    const uri = (p: string) => ({ scheme: 'file', path: p, fsPath: p }) as never;
+    try {
+      for (const order of [['a', 'c'], ['c', 'a']]) {
+        connected = order;
+        expect(boundServerForUri(uri('/repo/A/processes/x.ti'))).toBeUndefined();
+        expect(serverConfigForFileStrict('/repo/A/processes/x.ti')).toBeUndefined();
+      }
+      // A deeper folder still wins over the tie above it.
+      connected = ['a', 'c', 'b'];
+      expect(boundServerForUri(uri('/repo/A/B/x.ti'))?.id).toBe('b');
+    } finally {
+      connected = ['a', 'b', 'a2', 'a3'];
+    }
   });
 });

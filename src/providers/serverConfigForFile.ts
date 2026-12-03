@@ -77,23 +77,51 @@ export function serverConfigForUri(uri: vscode.Uri): Tm1Config {
 }
 
 /**
+ * The server a document's server checks may run against, without guessing:
+ * the diff URI's server, the server whose git folder holds the file, or the
+ * only connection there is. `undefined` when the file lies in no git folder
+ * and two or more servers are connected — the active one would be a guess,
+ * and a wrong guess floods the file with "does not exist" errors.
+ */
+export function boundServerForUri(uri: vscode.Uri): { id: string; cfg: Tm1Config } | undefined {
+  if (uri.scheme === SERVER_DIFF_SCHEME) {
+    // The URI names its server; when that one is gone, any other would be a guess.
+    const id = uri.path.split('/')[1] ?? '';
+    const cfg = getServerConfig(id);
+    return cfg ? { id, cfg } : undefined;
+  }
+  const ids = getConnectedIds();
+  const id = serverIdForFile(uri.fsPath) ?? (ids.length === 1 ? ids[0] : undefined);
+  const cfg = id ? getServerConfig(id) : undefined;
+  return id && cfg ? { id, cfg } : undefined;
+}
+
+/**
  * Like `serverConfigForFile`, but `undefined` instead of the active connection
  * for a file outside every git folder. A push must never guess the server.
  */
 export function serverConfigForFileStrict(fsPath: string): Tm1Config | undefined {
+  const id = serverIdForFile(fsPath);
+  return id ? getServerConfig(id) : undefined;
+}
+
+/** Connected server whose git folder holds the file; the deepest folder wins, a tie binds nothing. */
+function serverIdForFile(fsPath: string): string | undefined {
   // Only Windows folds case: on Linux `/repo/Finance` and `/repo/finance`
   // are two different folders.
   const fold = (s: string) => process.platform === 'win32' ? s.toLowerCase() : s;
   const file = fold(fsPath.replace(/\\/g, '/'));
-  let best: Tm1Config | undefined;
+  let best: string | undefined;
   let bestLen = -1;
+  let tie = false;
   for (const id of getConnectedIds()) {
     const cfg = getServerConfig(id);
     const dir = cfg && fold(resolveDir(cfg)?.serverDir.replace(/\/+$/, '') ?? '');
-    if (dir && dir.length > bestLen && file.startsWith(`${dir}/`)) {
-      best = cfg;
-      bestLen = dir.length;
-    }
+    if (!dir || !file.startsWith(`${dir}/`) || dir.length < bestLen) { continue; }
+    // Two profiles on one folder (includeServerFolder: false): connection order must not decide.
+    tie = dir.length === bestLen;
+    best = id;
+    bestLen = dir.length;
   }
-  return best;
+  return tie ? undefined : best;
 }

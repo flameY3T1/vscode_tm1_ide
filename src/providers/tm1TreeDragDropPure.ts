@@ -70,8 +70,8 @@ export function buildDropText(s: DragSource): string {
   }
 }
 
-/** Only name and type matter here: the value is the outer variable or a blank literal. */
-export interface ProcessParamRef { Name: string; Type: string; }
+/** `Value` is the callee's default as the server returns it. */
+export interface ProcessParamRef { Name: string; Type: string; Value?: unknown; }
 
 /**
  * Builds `ExecuteProcess('Name', 'P1', value1, 'P2', value2);`, one
@@ -79,9 +79,9 @@ export interface ProcessParamRef { Name: string; Type: string; }
  *
  * With `outerParamNames` (params of the surrounding process):
  *   - case-insensitive match → variable reference (preserves outer casing)
- *   - no match               → numeric `0`, string `''`
+ *   - no match               → the callee's default value
  *
- * Without `outerParamNames`: numeric `0`, string `''` (no server defaults).
+ * A missing default becomes numeric `0`, string `''`.
  */
 export function buildExecuteProcessWithParams(
   processName: string,
@@ -98,9 +98,10 @@ export function buildExecuteProcessWithParams(
     if (matched) {
       return `'${escTi(p.Name)}', ${matched}`;
     }
+    const num = Number(p.Value);
     return isNum
-      ? `'${escTi(p.Name)}', 0`
-      : `'${escTi(p.Name)}', ''`;
+      ? `'${escTi(p.Name)}', ${Number.isFinite(num) ? num : 0}`
+      : `'${escTi(p.Name)}', '${escTi(p.Value == null ? '' : String(p.Value))}'`;
   });
   if (args.length === 0) {
     return `ExecuteProcess(${head});`;

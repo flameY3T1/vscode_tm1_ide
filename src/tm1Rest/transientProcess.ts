@@ -1,4 +1,4 @@
-import { apiRequest } from './client';
+import { postExecution, type ExecutionTag } from './executionTag';
 import { parseJsonSafe, odataErrorMessage } from './parseRest';
 import type { ODataError } from './odataTypes';
 import type { Tm1Config } from './transport/types';
@@ -170,9 +170,9 @@ function failureMessage(name: string, r: TransientRunResult): string {
  * can legitimately run for many minutes.
  */
 export async function executeTransientProcess(
-  cfg: Tm1Config, spec: TransientProcessSpec, timeoutMs = 0,
+  cfg: Tm1Config, spec: TransientProcessSpec, timeoutMs = 0, tag?: ExecutionTag,
 ): Promise<void> {
-  const result = await runTransientProcess(cfg, spec, timeoutMs);
+  const result = await runTransientProcess(cfg, spec, timeoutMs, tag);
   if (result.ok) { return; }
   throw new Error(failureMessage(spec.name, result));
 }
@@ -183,10 +183,10 @@ export async function executeTransientProcess(
  * case TM1 did not execute at all, there is no process status to report.
  */
 export async function runTransientProcess(
-  cfg: Tm1Config, spec: TransientProcessSpec, timeoutMs = 0,
+  cfg: Tm1Config, spec: TransientProcessSpec, timeoutMs = 0, tag?: ExecutionTag,
 ): Promise<TransientRunResult> {
   const body = JSON.stringify(buildTransientProcessBody(spec));
-  const res = await apiRequest('POST', TRANSIENT_EXEC_PATH, body, timeoutMs, cfg);
+  const res = await postExecution(TRANSIENT_EXEC_PATH, body, timeoutMs, cfg, undefined, tag);
   if (!isOk(res)) {
     const msg = odataErrorMessage(parseJsonSafe<ODataError>(res.body, {})) ?? `HTTP ${res.statusCode}`;
     throw new TransientExecError(msg, res.statusCode);

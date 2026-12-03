@@ -45,7 +45,7 @@ function antworte(posted: Array<{ type: string; requestId?: number }>): void {
 describe('the MDX bar in the new path', () => {
   it('shows the base expression after the first draw', () => {
     antworte(starte());
-    expect(el('subset-mdx-text').textContent).toBe('{[aa].[aa].Members}');
+    expect(el('subset-mdx-text').textContent).toBe('{[aa].[aa].MEMBERS}');
   });
 
   it('grows with every layer', () => {
@@ -54,7 +54,7 @@ describe('the MDX bar in the new path', () => {
     applyFilter({ kind: 'type', types: ['C'] });
     antworte(posted);
     expect(el('subset-mdx-text').textContent).toBe(
-      '{FILTER({[aa].[aa].Members}, [aa].[aa].CurrentMember.Properties("ELEMENT_TYPE") = "3")}',
+      '{FILTER({[aa].[aa].MEMBERS}, [aa].[aa].CURRENTMEMBER.PROPERTIES("ELEMENT_TYPE") = "3")}',
     );
   });
 

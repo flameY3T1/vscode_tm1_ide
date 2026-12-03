@@ -287,11 +287,8 @@ export type WebviewToHost =
   | { type: 'fetchElements'; dimName: string }
   | {
       type: 'refreshData';
-      rowDims?: string[];
-      colDims?: string[];
-      /** Legacy single-dim fields kept for backward compat with older webview state. */
-      rowDim?: string;
-      colDim?: string;
+      rowDims: string[];
+      colDims: string[];
       titleAssignments: Record<string, string>;
       /**
        * The user picked a context element after the saved view was loaded, so the
@@ -309,6 +306,8 @@ export type WebviewToHost =
        *  so the undo entry of that write survives. */
       keepUndo?: boolean;
     }
+  /** Refresh button: the next `refreshData`/`runInlineMdx` reads picklists from the server again. */
+  | { type: 'reloadPicklists' }
   | { type: 'exportCsv'; csv: string; cubeName: string }
   | { type: 'switchView'; viewName: string; isPrivate: boolean; reqId: number }
   | {

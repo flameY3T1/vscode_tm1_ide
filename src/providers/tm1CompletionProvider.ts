@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { buildFunctionDoc } from './functionDocMarkdown';
 import { KNOWN_SIGNATURES, docUrlFor } from '../tiLogicVisualizer/tiSignatures';
 import { fetchNames } from './fetchNames';
 import { parseParametersFromFileContent } from '../utils/proFile';
@@ -7,27 +8,6 @@ import { parseSections } from '../utils/proFile';
 import { parseDsVariables } from './tm1CompletionProviderPure';
 import { isV12Active } from '../utils/v12Mode';
 import { serverConfigForUri } from './serverConfigForFile';
-
-/**
- * Builds the `documentation` MarkdownString for a TI-function completion
- * item. Shows the description plus an IBM-docs link; a deprecated notice
- * where relevant.
- */
-function buildCompletionDoc(description: string | undefined, docUrl: string | undefined, deprecated: boolean): vscode.MarkdownString {
-  const md = new vscode.MarkdownString();
-  md.isTrusted = false;
-  md.supportHtml = false;
-  if (deprecated) {
-    md.appendMarkdown('⚠️ _Deprecated in TM1 / PA v12._\n\n');
-  }
-  if (description) {
-    md.appendMarkdown(description + '\n\n');
-  }
-  if (docUrl) {
-    md.appendMarkdown(`[IBM Docs](${docUrl})`);
-  }
-  return md;
-}
 
 // keyword prefix → TM1 endpoint and label
 // Labels are functions: `vscode.l10n.t` must run after activation, not at module load.
@@ -78,14 +58,14 @@ export class TiFunctionCompletionProvider implements vscode.CompletionItemProvid
       if (sig.assignable) {
         const v = new vscode.CompletionItem(sig.name, vscode.CompletionItemKind.Variable);
         v.detail = `${sig.name} → ${sig.returnType} (Zuweisung)`;
-        v.documentation = buildCompletionDoc(sig.description, docUrl, sig.deprecatedInV12 === true);
+        v.documentation = buildFunctionDoc(sig.description, docUrl, sig.deprecatedInV12 === true);
         v.insertText = new vscode.SnippetString(sig.name);
         v.sortText = sig.name.toLowerCase();
         return v;
       }
       const item = new vscode.CompletionItem(sig.name, vscode.CompletionItemKind.Function);
       item.detail = `${sig.name}(${paramList}) → ${sig.returnType}`;
-      item.documentation = buildCompletionDoc(sig.description, docUrl, sig.deprecatedInV12 === true);
+      item.documentation = buildFunctionDoc(sig.description, docUrl, sig.deprecatedInV12 === true);
       item.insertText = sig.params.length === 0 && sig.returnType === 'void'
         ? new vscode.SnippetString(sig.name)
         : sig.params.length === 0

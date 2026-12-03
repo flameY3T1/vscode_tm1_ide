@@ -27,7 +27,7 @@ export type SourceTable = {
 /** Detect delimiter from the first non-empty line: the one after a leading
  *  quoted field (any `DatasourceASCIIDelimiter`), else prefer `;` if it occurs
  *  more often than `,` (TM1 German-locale exports use `;`). */
-function detectDelimiter(lines: string[]): string {
+export function detectDelimiter(lines: string[]): string {
   for (const line of lines) {
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     const quoted = quotedLineDelim(line);
@@ -99,7 +99,7 @@ function inferColumnTypes(rows: string[][]): ('Numeric' | 'String')[] {
 
 /** Parse a numeric cell honouring German-locale decimal-comma. Tries `.`
  *  first, falls back to comma-as-decimal-point if that fails. */
-function parseNumericCell(t: string): number | undefined {
+export function parseNumericCell(t: string): number | undefined {
   if (t === '') return 0;
   const n = Number(t);
   if (Number.isFinite(n)) return n;

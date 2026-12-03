@@ -598,6 +598,7 @@
   "Discard all unsaved changes?": "Discard all unsaved changes?",
   "Discard entry": "Discard entry",
   "Discard the entry for \"{0}\"?": "Discard the entry for \"{0}\"?",
+  "\"{0}\" runs more than once on this server, and TM1 cannot tell the runs apart. Cancel the right one under \"Show Server Activity (Threads / Jobs)\".": "\"{0}\" runs more than once on this server, and TM1 cannot tell the runs apart. Cancel the right one under \"Show Server Activity (Threads / Jobs)\".",
   "Disconnected — click to connect": "Disconnected — click to connect",
   "Disconnected — right-click → Connect": "Disconnected — right-click → Connect",
   "Discover databases…": "Discover databases…",
@@ -3407,5 +3408,8 @@
   "{0} more rows not shown. Raise tm1.tests.maxDiffRows to keep more.": "{0} more rows not shown. Raise tm1.tests.maxDiffRows to keep more.",
   "The server answered OK but did not store \"{0}\". This server does not accept a change to this parameter.": "The server answered OK but did not store \"{0}\". This server does not accept a change to this parameter.",
   "No chore named \"{0}\" on this server.": "No chore named \"{0}\" on this server.",
-  "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.": "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only."
+  "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.": "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.",
+  "Server checks for this file run against \"{0}\".": "Server checks for this file run against \"{0}\".",
+  "No server": "No server",
+  "Server checks are off for this file: it lies in no git folder of a connected server, and more than one server is connected.": "Server checks are off for this file: it lies in no git folder of a connected server, and more than one server is connected."
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { axisFactorForDim, splitCrossjoinFactors, dimOfSetExpr } from '../mdx/axisFactorsPure';
+import { axisFactorForDim, mapAxisFactorForDim, splitCrossjoinFactors, dimOfSetExpr } from '../mdx/axisFactorsPure';
 
 // The view that triggered the finding (flameY3T1, 2026-08-20): an
 // MDX view whose row axis carries the collapse state as a DRILL*MEMBER chain.
@@ -101,9 +101,105 @@ describe('axisFactorForDim', () => {
     expect(axisFactorForDim(mdx, 'B')).toBe('{FILTER([B].[B].MEMBERS, [C].[C].[x] > 0)}');
   });
 
+  it('returns null for a tuple list — it describes several dimensions at once', () => {
+    // The Cube Viewer writes a native view's multi-dimension axis as the exact
+    // tuples it got back (`mdxBuild#_buildAxisExpr`). Claimed by the first
+    // dimension, the Dimension Browser showed the members of ALL of them as
+    // that dimension's set (bug report 2026-11-20).
+    const mdx = 'SELECT {[M].[M].[x]} ON 0, { ([Y].[Y].[y1], [P].[P].[p1], [V].[V].[v1]), '
+      + '([Y].[Y].[y1], [P].[P].[p1], [V].[V].[v2]) } ON 1 FROM [Cube]';
+    expect(axisFactorForDim(mdx, 'Y')).toBeNull();
+    expect(axisFactorForDim(mdx, 'P')).toBeNull();
+    expect(axisFactorForDim(mdx, 'M')).toBe('{[M].[M].[x]}');
+  });
+
+  it('returns null for a union of crossjoins inside one set', () => {
+    // The shape of the reported view, shortened: the stars sit inside the
+    // outer braces, so the top-level split leaves ONE factor that begins with Y.
+    const set = '{{[Y].[Y].[y1]}*{[P].[P].[p1]}*{EXCEPT({[V].[V].[v1],[V].[V].[v2]}, {[V].[V].[v2]}, ALL)}, '
+      + '{[Y].[Y].[y2]}*{TM1SubsetToSet([P].[P],"S1","public")}*{[V].[V].[v1]}}';
+    const mdx = `SELECT {[M].[M].[x]} ON 0, ${set} ON 1 FROM [Cube]`;
+    expect(axisFactorForDim(mdx, 'Y')).toBeNull();
+    expect(axisFactorForDim(mdx, 'V')).toBeNull();
+  });
+
+  it('keeps a FILTER whose condition multiplies — arithmetic is no crossjoin', () => {
+    const mdx = 'SELECT {[A].[A].MEMBERS} ON 0, {FILTER([B].[B].MEMBERS, [C].[C].[x] * 2 > 0)} ON 1 FROM [Cube]';
+    expect(axisFactorForDim(mdx, 'B')).toBe('{FILTER([B].[B].MEMBERS, [C].[C].[x] * 2 > 0)}');
+  });
+
+  it('keeps a FILTER whose condition reads a cell by tuple — the tuple is no member of the set', () => {
+    // Codex review 2026-11-21: the result of FILTER holds members of its first
+    // argument only; the tuple just addresses the cell the condition compares.
+    const filter = 'FILTER([B].[B].MEMBERS, ([M].[M].[Sales], [V].[V].[Actual]) > 0)';
+    const mdx = `SELECT ${filter} ON 0 FROM [Cube]`;
+    expect(axisFactorForDim(mdx, 'B')).toBe(filter);
+    expect(axisFactorForDim(mdx, 'M')).toBeNull();
+    expect(axisFactorForDim(mdx, 'V')).toBeNull();
+    // The TM1 spelling with the cube in front, and the other value functions.
+    const cube = '{FILTER([B].[B].MEMBERS, [Cube].([M].[M].[Sales], [V].[V].[Actual]) > 0)}';
+    expect(axisFactorForDim(`SELECT ${cube} ON 0 FROM [Cube]`, 'B')).toBe(cube);
+    const top = '{TOPCOUNT({[B].[B].MEMBERS}, 5, ([M].[M].[Sales], [V].[V].[Actual]))}';
+    expect(axisFactorForDim(`SELECT ${top} ON 0 FROM [Cube]`, 'B')).toBe(top);
+    const order = '{ORDER({[B].[B].MEMBERS}, ([M].[M].[Sales], [V].[V].[Actual]), BDESC)}';
+    expect(axisFactorForDim(`SELECT ${order} ON 0 FROM [Cube]`, 'B')).toBe(order);
+  });
+
+  it('returns null for a FILTER over a set that combines dimensions', () => {
+    for (const set of ['{[B].[B].[x]} * {[C].[C].[y]}', '{([B].[B].[x], [C].[C].[y])}']) {
+      const mdx = `SELECT {FILTER(${set}, [M].[M].[a] > 0)} ON 0 FROM [Cube]`;
+      expect(axisFactorForDim(mdx, 'B')).toBeNull();
+    }
+  });
+
+  it('returns null for a CROSSJOIN call inside a set — the function form of the nested star', () => {
+    // Codex review 2026-11-21.
+    const mdx = 'SELECT {CROSSJOIN({[B].[B].[x]}, {[C].[C].[y]})} ON 0 FROM [Cube]';
+    expect(axisFactorForDim(mdx, 'B')).toBeNull();
+    expect(axisFactorForDim(mdx, 'C')).toBeNull();
+    // The call that IS the factor is still taken apart.
+    const direct = 'SELECT CROSSJOIN({[B].[B].[x]}, {[C].[C].[y]}) ON 0 FROM [Cube]';
+    expect(axisFactorForDim(direct, 'B')).toBe('{[B].[B].[x]}');
+    expect(axisFactorForDim(direct, 'C')).toBe('{[C].[C].[y]}');
+  });
+
+  it('still takes a one-dimension tuple list and a function call with several arguments', () => {
+    expect(axisFactorForDim('SELECT {([Y].[Y].[a]), ([Y].[Y].[b])} ON 0 FROM [Cube]', 'Y'))
+      .toBe('{([Y].[Y].[a]), ([Y].[Y].[b])}');
+    expect(axisFactorForDim('SELECT {TM1FILTERBYLEVEL({[Y].[Y].MEMBERS}, 0)} ON 0 FROM [Cube]', 'Y'))
+      .toBe('{TM1FILTERBYLEVEL({[Y].[Y].MEMBERS}, 0)}');
+  });
+
   it('returns null when the same dimension stands twice on one axis', () => {
     const mdx = 'SELECT {[A].[A].MEMBERS} ON 0, {[B].[B].[x]} * {[B].[B].[y]} ON 1 FROM [Cube]';
     expect(axisFactorForDim(mdx, 'B')).toBeNull();
+  });
+
+  it('returns null for a GENERATE over two dimensions — its result is the second set', () => {
+    const mdx = 'SELECT GENERATE({[A].[A].[x]}, {[B].[B].[y]}) ON 0 FROM [Cube]';
+    expect(axisFactorForDim(mdx, 'A')).toBeNull();
+    // Within one dimension it stays that dimension's set.
+    const own = 'SELECT GENERATE({[A].[A].[x]}, {[A].[A].CURRENTMEMBER.CHILDREN}) ON 0 FROM [Cube]';
+    expect(axisFactorForDim(own, 'A')).toBe('GENERATE({[A].[A].[x]}, {[A].[A].CURRENTMEMBER.CHILDREN})');
+  });
+
+  it('keeps a GENERATE whose second set is ranked by another dimension', () => {
+    const f = 'GENERATE({[A].[A].[x]}, TOPCOUNT([A].[A].CURRENTMEMBER.CHILDREN, 3, [M].[M].[y]))';
+    expect(axisFactorForDim(`SELECT ${f} ON 0 FROM [Cube]`, 'A')).toBe(f);
+  });
+
+  it('splits NEST and NONEMPTYCROSSJOIN, the v12 spellings, like CROSSJOIN', () => {
+    expect(axisFactorForDim('SELECT NEST({[A].[A].[x]}, {[B].[B].[y]}) ON 0 FROM [Cube]', 'B')).toBe('{[B].[B].[y]}');
+    expect(axisFactorForDim('SELECT NONEMPTYCROSSJOIN({[A].[A].[x]}, {[B].[B].[y]}) ON 0 FROM [Cube]', 'A')).toBe('{[A].[A].[x]}');
+    // ...and nested inside a set they combine, like the nested star.
+    expect(axisFactorForDim('SELECT {NEST({[A].[A].[x]}, {[B].[B].[y]})} ON 0 FROM [Cube]', 'A')).toBeNull();
+    const wrapped = mapAxisFactorForDim('SELECT NEST({[A].[A].[x]}, {[B].[B].[y]}) ON 0 FROM [Cube]', 'A', (f) => `W(${f})`);
+    expect(wrapped).toBe('SELECT NEST(W({[A].[A].[x]}), {[B].[B].[y]}) ON 0 FROM [Cube]');
+  });
+
+  it('is not thrown off by a comment inside a factor', () => {
+    const mdx = 'SELECT {[A].[A].[x] /* not [B], not (a, b) */} * {[B].[B].[y]} ON 0 FROM [Cube]';
+    expect(axisFactorForDim(mdx, 'A')).toBe('{[A].[A].[x] /* not [B], not (a, b) */}');
   });
 
   it('strips an appended DIMENSION PROPERTIES', () => {

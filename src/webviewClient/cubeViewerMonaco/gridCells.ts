@@ -105,6 +105,7 @@ function _appendMultiDimLabels(
     const lbl = changed ? _dispElem(rowAxisDims[di], tuple[di] || '') : '';
     const toggle = changed ? _toggleHtml('row', di, tuple[di] || '', ri) : '';
     td.innerHTML = toggle + escHtml(String(lbl));
+    if (lbl) { td.title = String(lbl); } // the column may be narrower than the label
     tr.appendChild(td);
   }
 }

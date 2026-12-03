@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { Tm1Config } from '../tm1Rest/transport/types';
+import { identityTag } from '../tm1Rest/transport/session';
 import { DimensionApi, apiFetch, listElementNamesAndLeaves, listHierarchyNames, listWeightedEdges } from '../tm1Rest/dimensionApi';
 import { applyDraft } from '../consolidationCompare/applyDraft';
 import { netOps } from '../consolidationCompare/comparePure';
@@ -45,9 +46,9 @@ export class ConsolidationComparePanel {
     if (!this.host) {
       throw new Error('ConsolidationComparePanel not initialized');
     }
-    // One panel per dimension; `::` separates the server part, so
+    // One panel per dimension and profile; `::` separates the server part, so
     // disposePanelsForServer finds the panel. The hierarchy is switched inside.
-    const key = `${cfg.serverUrl}::cc#${dim}`;
+    const key = `${cfg.serverUrl}::@${identityTag(cfg)}:cc#${dim}`;
     // A reopen only reveals the panel — keep the hierarchy it shows.
     const shown = this.targetByKey.get(key);
     this.targetByKey.set(key, { cfg, serverId, dim, hier: shown?.hier ?? hier, loads: shown?.loads ?? 0 });

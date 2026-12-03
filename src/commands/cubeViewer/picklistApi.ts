@@ -31,17 +31,22 @@ import { hierODataPath } from '../../utils/hierKeyPure';
 import { apiRequest } from '../../tm1Rest/client';
 import { parseBodySafe } from '../../tm1Rest/parseRest';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
+import { identityTag } from '../../tm1Rest/transport/session';
 import { buildCellPicklistMdx } from '../../cubeViewer/cellPicklistMdxPure';
 import { parsePicklistRules } from '../../cubeViewer/picklistRulePure';
 import { parsePicklistDefinition } from '../../cubeViewer/picklistPure';
 import { encodeODataKey } from '../../utils/odataKey';
 import { fetchAllPages } from '../../tm1Rest/odataPaging';
 import { logCubeViewer } from './cubeViewerLog';
+import { readCellValues } from '../../tm1Rest/cellValues';
 import { errMsg } from '../../utils/errMsg';
 import { isOk } from '../../tm1Rest/httpError';
+import { rowAttrSelect } from '../../tm1Rest/dimensionSetQueryPure';
 
 const _cubeExists = new Map<string, boolean>();
-const key = (cfg: Tm1Config, s: string): string => `${cfg.serverUrl}::${s}`;
+// The identity tag keeps two profiles behind one URL apart (another user, another v12
+// database); it sits behind `::`, so `serverPrefix` still finds every entry of the URL.
+const key = (cfg: Tm1Config, s: string): string => `${cfg.serverUrl}::@${identityTag(cfg)}:${s}`;
 const serverPrefix = (serverUrl: string): string => `${serverUrl}::`;
 
 /**
@@ -231,18 +236,15 @@ export async function fetchCellPicklist(
 ): Promise<string | null> {
   const mdx = buildCellPicklistMdx(cube, dims, coordinates);
   if (!mdx) { return null; }
-  const ck = `${cfg.serverUrl}::${cube}::${dims.join('\u0000')}::${coordinates.join('\u0000')}`;
+  const ck = key(cfg, `${cube}::${dims.join('\u0000')}::${coordinates.join('\u0000')}`);
   const cached = _cellPicklists.get(ck);
   if (cached !== undefined) { return cached; }
   try {
     if (!(await hasPicklistCube(cfg, cube))) { return null; }
-    const res = await apiRequest(
-      'POST', 'ExecuteMDX?$expand=Cells($select=Ordinal,Value)',
-      JSON.stringify({ MDX: mdx }), undefined, cfg,
-    );
-    if (!isOk(res)) { return null; }
-    const parsed = parseBodySafe<{ Cells?: Array<{ Value?: string | null }> }>(res, {});
-    const raw = parsed.Cells?.[0]?.Value;
+    // readCellValues deletes the cellset; a bare ExecuteMDX left one per cell until session end.
+    const res = await readCellValues(cfg, mdx);
+    if (!res.ok) { return null; }
+    const raw = res.cells[0]?.Value;
     const v = typeof raw === 'string' ? raw.trim() : '';
     const out = v === '' ? null : v;
     _cellPicklists.set(ck, out);
@@ -399,83 +401,60 @@ const _resolved = new Map<string, string[] | null>();
  * timeout OR a failed follow-up page) — `resolvePicklist` decides whether
  * (and that) this must NOT be cached.
  */
-async function resolveNames(cfg: Tm1Config, path: string): Promise<string[] | null> {
-  const first = await apiRequest('GET', path, undefined, undefined, cfg);
-  if (!isOk(first)) { return null; }
-  const rows = await fetchAllPages<{ Name?: string }>(path, cfg, { firstRes: first, label: path });
-  return rows.map((e) => String(e.Name ?? '')).filter(Boolean);
-}
-
 /**
- * A dimension's hierarchy names, excluding the (standard) hierarchy that
- * shares the dimension's name — for the fallback path in `resolveSubset`. No
- * pagination effort: hierarchies per dimension are a handful, never hundreds
- * of thousands like elements. An error status is treated as "no further
- * hierarchies" (the caller already checked the standard hierarchy before
- * this); a thrown exception passes through uncaught — `resolvePicklist`
- * decides on cache/retry, as everywhere else here.
+ * A failed read as "does not exist" (`null`) — but only for a final status.
+ * A 5xx throws instead: read as missing, it let the private subset win over
+ * the public one and stayed in the cache (Codex review 2026-11-21).
  */
-async function listOtherHierarchies(cfg: Tm1Config, dimension: string): Promise<string[]> {
-  const d = encodeODataKey(dimension);
-  const res = await apiRequest('GET', `Dimensions('${d}')/Hierarchies?$select=Name`, undefined, undefined, cfg);
-  if (!isOk(res)) { return []; }
-  const rows = parseBodySafe<{ value?: Array<{ Name?: string }> }>(res, {}).value ?? [];
-  const names = rows.map((r) => r.Name ?? '').filter(Boolean);
-  return names.filter((n) => n.toLowerCase() !== dimension.toLowerCase());
+function notThere(statusCode: number, path: string): null {
+  if (!isDefinitive(statusCode)) { throw new Error(`HTTP ${statusCode} on ${path}`); }
+  return null;
+}
+
+async function resolveNames(cfg: Tm1Config, path: string, alias = ''): Promise<string[] | null> {
+  const first = await apiRequest('GET', path, undefined, undefined, cfg);
+  if (!isOk(first)) { return notThere(first.statusCode, path); }
+  const rows = await fetchAllPages<{ Name?: string; Attributes?: Record<string, unknown> }>(
+    path, cfg, { firstRes: first, label: path },
+  );
+  // REST returns the element name for an empty alias value (measured 11.8).
+  return rows.map((e) => String((alias && e.Attributes?.[alias]) || e.Name || '')).filter(Boolean);
 }
 
 /**
- * Resolve `subset:Dim[:Hier]:Subset`.
+ * Resolve `subset:Dim[\:Hier]:Subset`.
  *
- * If the definition names a hierarchy (four-segment form), the search
- * happens ONLY there (public, then private). Without a hierarchy segment
- * (measured: `subset:` finds the subset in EVERY hierarchy of the
- * dimension, not only the one sharing its name), this order applies:
- *
- *   1. Public, in the (standard) hierarchy that shares the dimension's name
- *      — the normal case, costs exactly ONE request.
- *   2. Only once (1) came back empty: query the dimension's remaining
- *      hierarchies (costs one additional request to LIST them — exactly
- *      once, not per attempt) and search publicly within them.
- *   3. Only once NO hierarchy had a public subset of this name: private,
- *      first the standard hierarchy, then the rest (the list from step 2 is
- *      already available, no further listing call).
- *
- * On a name collision, the public subset therefore always wins — measured —
- * and the expensive fallback (listing hierarchies) is only paid for when
- * the cheap standard case has not already hit.
+ * Only in the named hierarchy, or without one in the hierarchy that shares
+ * the dimension's name: public first, then private — on a name collision the
+ * public subset wins (measured). A subset that exists ONLY in another
+ * hierarchy is no list for the server (measured 11.8, 2026-11-20, with a
+ * foreign value as control; the earlier probe had only tried a valid value
+ * and took the dead reference for a hit).
  */
 async function resolveSubset(
   cfg: Tm1Config, dimension: string, subset: string, explicitHierarchy: string | undefined,
 ): Promise<string[] | null> {
   const d = encodeODataKey(dimension);
   const s = encodeODataKey(subset);
-  const inHier = (hierName: string, priv: boolean): Promise<string[] | null> => {
+  /**
+   * A subset with an alias makes TM1 accept ONLY the alias values (measured
+   * 11.8, 2026-11-20): the principal name is rejected with 400 285
+   * `StringCellUpdateError`, also under `<StoreAlias=F>` — that suffix only
+   * makes the server store the principal name for the chosen alias. So the
+   * list carries the alias values; the first GET also answers "does it exist".
+   */
+  const inHier = async (hierName: string, priv: boolean): Promise<string[] | null> => {
     const h = encodeODataKey(hierName);
     const coll = priv ? 'PrivateSubsets' : 'Subsets';
-    return resolveNames(cfg, `Dimensions('${d}')/Hierarchies('${h}')/${coll}('${s}')/Elements?$select=Name`);
+    const base = `Dimensions('${d}')/Hierarchies('${h}')/${coll}('${s}')`;
+    const head = await apiRequest('GET', `${base}?$select=Alias`, undefined, undefined, cfg);
+    if (!isOk(head)) { return notThere(head.statusCode, base); }
+    const alias = parseBodySafe<{ Alias?: string }>(head, {}).Alias ?? '';
+    return resolveNames(cfg, `${base}/Elements?$select=Name${alias ? rowAttrSelect([alias]) : ''}`, alias);
   };
 
-  if (explicitHierarchy) {
-    return (await inHier(explicitHierarchy, false)) ?? await inHier(explicitHierarchy, true);
-  }
-
-  let out = await inHier(dimension, false);
-  if (out) { return out; }
-
-  const others = await listOtherHierarchies(cfg, dimension);
-  for (const hier of others) {
-    out = await inHier(hier, false);
-    if (out) { return out; }
-  }
-
-  out = await inHier(dimension, true);
-  if (out) { return out; }
-  for (const hier of others) {
-    out = await inHier(hier, true);
-    if (out) { return out; }
-  }
-  return null;
+  const hier = explicitHierarchy ?? dimension;
+  return (await inHier(hier, false)) ?? await inHier(hier, true);
 }
 
 /**

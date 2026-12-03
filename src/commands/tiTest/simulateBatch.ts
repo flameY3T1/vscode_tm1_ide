@@ -7,6 +7,7 @@ import { simulateOne } from './simulateOne';
 import { emptyDiffSummary } from './mode';
 import { filterMeaningfulWarnings } from './simulateBatchPure';
 import type { SimulateDeps } from './simulateTypes';
+import type { TestEntry } from '../../tiTestFramework/discovery/testDiscovery';
 
 export async function simulateTest(deps: SimulateDeps, testFolder: string): Promise<void> {
   // Same notification as a folder run: a large test blocks the extension host
@@ -50,20 +51,53 @@ export async function simulateTest(deps: SimulateDeps, testFolder: string): Prom
   }
 }
 
+/** Active tests below `item`, with the summary view's key and label; `undefined` after telling the user there are none. */
+function selectTests(deps: SimulateDeps, item?: TiTestTreeItem):
+  { tests: TestEntry[]; folderLabel: string; folderKey: string } | undefined {
+  const tests = deps.treeProvider.collectTestsBelow(item).filter((t) => t.manifest.active);
+  if (tests.length === 0) {
+    vscode.window.showInformationMessage(vscode.l10n.t('No active tests in selection.'));
+    return undefined;
+  }
+
+  const folderLabel = item ? item.label?.toString() ?? 'tests' : 'all tests';
+  const folderKey = item ? item.id ?? folderLabel : 'root';
+  return { tests, folderLabel, folderKey };
+}
+
+/** Summary view with show-diff and the two rerun actions; rerun-failed updates `rows` in place. */
+function showSummary(
+  deps: SimulateDeps, item: TiTestTreeItem | undefined,
+  { folderKey, folderLabel }: { folderKey: string; folderLabel: string }, rows: SummaryRow[],
+): void {
+  const handlers: SummaryHandlers = {
+    onShowDiff: (folder) => {
+      const entry = deps.lastRun.get(folder);
+      if (entry) deps.diffView.show(folder, entry.manifest, entry.diff, entry.summary, {});
+    },
+    onRerunAll: () => simulateFolder(deps, item),
+    onRerunFailed: async () => {
+      const failed = rows.filter((r) => r.error || !r.pass).map((r) => r.testFolder);
+      for (const f of failed) {
+        const out = await simulateOne(deps, f);
+        const idx = rows.findIndex((r) => r.testFolder === f);
+        if (idx >= 0) rows[idx] = out.row;
+      }
+      deps.summaryView.show(folderKey, folderLabel, rows, handlers);
+    },
+  };
+  deps.summaryView.show(folderKey, folderLabel, rows, handlers);
+}
+
 /**
  * Show the same summary view that appears after running a folder, but built
  * from persisted run-state without re-running tests. For each active test
  * descendant: pass/fail row from .last-run.json, or `never run` placeholder.
  */
 export async function showFolderSummary(deps: SimulateDeps, item?: TiTestTreeItem): Promise<void> {
-  const tests = deps.treeProvider.collectTestsBelow(item).filter((t) => t.manifest.active);
-  if (tests.length === 0) {
-    vscode.window.showInformationMessage(vscode.l10n.t('No active tests in selection.'));
-    return;
-  }
-
-  const folderLabel = item ? item.label?.toString() ?? 'tests' : 'all tests';
-  const folderKey = item ? item.id ?? folderLabel : 'root';
+  const sel = selectTests(deps, item);
+  if (!sel) { return; }
+  const { tests } = sel;
 
   const rows: SummaryRow[] = tests.map((t) => {
     const state = deps.treeProvider.getRunState(t.folder);
@@ -87,34 +121,13 @@ export async function showFolderSummary(deps: SimulateDeps, item?: TiTestTreeIte
     };
   });
 
-  const handlers: SummaryHandlers = {
-    onShowDiff: (folder) => {
-      const entry = deps.lastRun.get(folder);
-      if (entry) deps.diffView.show(folder, entry.manifest, entry.diff, entry.summary, {});
-    },
-    onRerunAll: () => simulateFolder(deps, item),
-    onRerunFailed: async () => {
-      const failed = rows.filter((r) => r.error || !r.pass).map((r) => r.testFolder);
-      for (const f of failed) {
-        const out = await simulateOne(deps, f);
-        const idx = rows.findIndex((r) => r.testFolder === f);
-        if (idx >= 0) rows[idx] = out.row;
-      }
-      deps.summaryView.show(folderKey, folderLabel, rows, handlers);
-    },
-  };
-  deps.summaryView.show(folderKey, folderLabel, rows, handlers);
+  showSummary(deps, item, sel, rows);
 }
 
 export async function simulateFolder(deps: SimulateDeps, item?: TiTestTreeItem): Promise<void> {
-  const tests = deps.treeProvider.collectTestsBelow(item).filter((t) => t.manifest.active);
-  if (tests.length === 0) {
-    vscode.window.showInformationMessage(vscode.l10n.t('No active tests in selection.'));
-    return;
-  }
-
-  const folderLabel = item ? item.label?.toString() ?? 'tests' : 'all tests';
-  const folderKey = item ? item.id ?? folderLabel : 'root';
+  const sel = selectTests(deps, item);
+  if (!sel) { return; }
+  const { tests, folderLabel } = sel;
 
   const rows: SummaryRow[] = [];
   await vscode.window.withProgress(
@@ -138,21 +151,5 @@ export async function simulateFolder(deps: SimulateDeps, item?: TiTestTreeItem):
     },
   );
 
-  const handlers: SummaryHandlers = {
-    onShowDiff: (folder) => {
-      const entry = deps.lastRun.get(folder);
-      if (entry) deps.diffView.show(folder, entry.manifest, entry.diff, entry.summary, {});
-    },
-    onRerunAll: () => simulateFolder(deps, item),
-    onRerunFailed: async () => {
-      const failed = rows.filter((r) => r.error || !r.pass).map((r) => r.testFolder);
-      for (const f of failed) {
-        const out = await simulateOne(deps, f);
-        const idx = rows.findIndex((r) => r.testFolder === f);
-        if (idx >= 0) rows[idx] = out.row;
-      }
-      deps.summaryView.show(folderKey, folderLabel, rows, handlers);
-    },
-  };
-  deps.summaryView.show(folderKey, folderLabel, rows, handlers);
+  showSummary(deps, item, sel, rows);
 }

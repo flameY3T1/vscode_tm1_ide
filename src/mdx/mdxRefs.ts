@@ -22,9 +22,12 @@ export function extractCalculatedMemberNames(text: string): Set<string> {
   const names = new Set<string>();
   const selMatch = /\bSELECT\b/i.exec(text);
   const scope = selMatch ? text.slice(0, selMatch.index) : text;
-  const re = /\bMEMBER\s+\[[^\]]+\]\s*\.\s*\[([^\]]+)\]/gi;
+  // The LAST bracket is the name: `[Dim].[Hier].[Name]` is the form the runner
+  // itself writes, and the two-part regex took the hierarchy for it.
+  // `]]` inside a bracket is an escaped `]` (see `bracketInner`), not its end.
+  const re = /\bMEMBER\s+(?:\[(?:[^\]]|\]\])+\]\s*\.\s*)+\[((?:[^\]]|\]\])+)\]/gi;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(scope)) !== null) { names.add(m[1]); }
+  while ((m = re.exec(scope)) !== null) { names.add(m[1].replace(/\]\]/g, ']')); }
   return names;
 }
 
@@ -69,7 +72,9 @@ export function extractElementRefs(text: string): ElementRef[] {
     // `[Dim].[Hier].MEMBERS` — the unbracketed tail makes the SECOND bracket a
     // hierarchy, not an element. `[Dim].[Elem].PARENT` loses its element check
     // that way — a missed check beats a squiggle under correct MDX.
-    if (!threePart && isDot(next) && toks[last + 2]?.kind === 'word') { continue; }
+    // Same for the key form `[Dim].[Hier].&[Elem]` (accepted by 11.8 and 12.5.9).
+    const after = toks[last + 2];
+    if (!threePart && isDot(next) && (after?.kind === 'word' || (after?.kind === 'op' && after.text === '&'))) { continue; }
 
     // Exclude member properties (.Members, .Children, …).
     if (MEMBER_PROP_LC.has(elem.toLowerCase())) { continue; }

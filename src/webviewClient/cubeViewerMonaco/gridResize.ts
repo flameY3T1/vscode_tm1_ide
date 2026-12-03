@@ -41,9 +41,31 @@ function _applyWidthToColumn(container: HTMLElement, key: string, w: number): vo
 // widening one column pushes the rest right. Helpers are module-level so the
 // (closure-free) resize handler can recompute layout from state.renderedRowDims.
 const DEFAULT_ROWDIM_W = 140;
+// Columns nobody resized by hand share what is left of this fraction of the
+// panel, down to MIN_AUTO_ROWDIM_W - so many row dimensions shrink instead of
+// covering the data area. A hand-set width always wins.
+const ROWDIM_BUDGET = 0.6;
+const MIN_AUTO_ROWDIM_W = 60;
+let _autoRowDimW = DEFAULT_ROWDIM_W;
+/** Recomputes the automatic row-dim width; true when it changed. */
+export function fitRowDims(container: HTMLElement): boolean {
+  const panelW = container.clientWidth;
+  if (!panelW) { return false; } // hidden before the first render: keep the last value
+  let fixed = 0;
+  let open = 0;
+  for (const d of state.renderedRowDims) {
+    const w = state.rowDimWidths[d];
+    if (w) { fixed += w; } else { open++; }
+  }
+  const fit = open ? Math.floor((panelW * ROWDIM_BUDGET - fixed) / open) : DEFAULT_ROWDIM_W;
+  const next = Math.max(MIN_AUTO_ROWDIM_W, Math.min(DEFAULT_ROWDIM_W, fit));
+  const changed = next !== _autoRowDimW;
+  _autoRowDimW = next;
+  return changed;
+}
 export function _rowDimWidth(di: number): number {
   const d = state.renderedRowDims[di];
-  return (d && state.rowDimWidths[d]) || DEFAULT_ROWDIM_W;
+  return (d && state.rowDimWidths[d]) || _autoRowDimW;
 }
 export function _rowDimLeft(di: number): number {
   let l = 0;
@@ -62,11 +84,34 @@ function _applyRowDimLayout(container: HTMLElement): void {
   }
 }
 
+// ── Row headers stop sticking when they would cover the data area ───────────
+// Last resort behind fitRowDims: hand-set widths, or more row dimensions than
+// fit even at the minimum width, can still be wider than the panel; sticky
+// headers then pin the whole viewport and the data cells can never be
+// scrolled into view. Below this much visible data width the headers scroll
+// with the table instead (CSS: #grid-container.rows-unfrozen).
+const MIN_DATA_VISIBLE = 160;
+export function updateRowFreeze(container: HTMLElement): void {
+  let w = 0;
+  container.querySelectorAll<HTMLElement>('th.row-header-corner').forEach((c) => { w += c.offsetWidth; });
+  container.classList.toggle('rows-unfrozen', w > container.clientWidth - MIN_DATA_VISIBLE);
+}
+
+/** Re-fits the row-header columns of the table already on screen. */
+function _relayoutRowHeaders(container: HTMLElement): void {
+  if (fitRowDims(container)) { _applyRowDimLayout(container); }
+  updateRowFreeze(container);
+}
+
 export function wireColumnResize(): void {
   if (_resizeWired) { return; }
   const container = getRefs().gridContainer as HTMLElement | undefined;
   if (!container) { return; }
   _resizeWired = true;
+  // Panel width changes (split, sidebar) move the budget too. Absent in jsdom.
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => _relayoutRowHeaders(container)).observe(container);
+  }
 
   // Capture-phase: a click that originated on a resizer must not reach the
   // table's header click handler (sort / collapse / header-select).
@@ -104,6 +149,8 @@ export function wireColumnResize(): void {
       _applyWidthToColumn(container, key, w);
     };
     const onUp = (): void => {
+      // Not during the drag: re-fitting or unsticking mid-drag would move the handle away from the pointer.
+      _relayoutRowHeaders(container);
       document.removeEventListener('mousemove', onMove, true);
       document.removeEventListener('mouseup', onUp, true);
       document.body.style.userSelect = '';

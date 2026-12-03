@@ -26,9 +26,9 @@ describe('filtering without a chosen attribute', () => {
     // A `FILTER` stays a predicate; a `UNION` would produce duplicates.
     const mdx = storedMdx(mit(alle), 'aa', 'aa');
     expect(mdx.match(/FILTER\(/g)).toHaveLength(1);
-    expect(mdx).toContain('INSTR(UCASE([aa].[aa].CurrentMember.Name), UCASE("north")) > 0');
-    expect(mdx).toContain('Properties("SITENAME")');
-    expect(mdx).toContain('Properties("SITE]]Name")'.replace(']]', '+'));
+    expect(mdx).toContain('INSTR(UCASE([aa].[aa].CURRENTMEMBER.Name), UCASE("north")) > 0');
+    expect(mdx).toContain('PROPERTIES("SITENAME")');
+    expect(mdx).toContain('PROPERTIES("SITE]]Name")'.replace(']]', '+'));
     expect(mdx.match(/ OR /g)).toHaveLength(2);
   });
 
@@ -36,7 +36,7 @@ describe('filtering without a chosen attribute', () => {
     // Whoever chooses an attribute means that one — name hits would be an
     // extra they did not order.
     const mdx = storedMdx(mit(eins), 'aa', 'aa');
-    expect(mdx).not.toContain('CurrentMember.Name');
+    expect(mdx).not.toContain('CURRENTMEMBER.Name');
     expect(mdx.match(/ OR /g)).toBeNull();
   });
 
@@ -59,6 +59,6 @@ describe('filtering without a chosen attribute', () => {
     // Otherwise it would be a filter without a question — and `FILTER(set, )` no MDX.
     const leer: FilterLayer = { kind: 'attr', attrs: [], value: 'north' };
     expect(matchesLayer({ name: 'north', type: 'N', level: 0, attrs: {} }, leer)).toBe(false);
-    expect(storedMdx(mit(leer), 'aa', 'aa')).toBe('{[aa].[aa].Members}');
+    expect(storedMdx(mit(leer), 'aa', 'aa')).toBe('{[aa].[aa].MEMBERS}');
   });
 });

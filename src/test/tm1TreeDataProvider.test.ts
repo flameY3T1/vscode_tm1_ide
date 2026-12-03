@@ -338,6 +338,31 @@ describe('Tm1TreeDataProvider', () => {
       expect(after[0].label).toBe('Dimensions');
     });
 
+    it('refresh re-asks — a rule written from outside (MCP) shows up without a reconnect', async () => {
+      const provider = makeProvider();
+      const sales = await getCubeNode(provider);
+      mockApiRequest.mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [] }) });
+      expect((await provider.getChildren(sales)).map((c) => c.nodeType)).not.toContain('cubeRule');
+      // Another client now saves rules on the server; the user presses Refresh.
+      provider.refreshFromServer();
+      mockApiRequest.mockResolvedValueOnce({
+        statusCode: 200,
+        body: JSON.stringify({ value: [{ Name: 'Sales' }] }),
+      });
+      expect((await provider.getChildren(sales))[0].nodeType).toBe('cubeRule');
+    });
+
+    it('a redraw without the user asking keeps the has-rules memo', async () => {
+      const provider = makeProvider();
+      const sales = await getCubeNode(provider);
+      mockApiRequest.mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [] }) });
+      await provider.getChildren(sales);
+      const calls = mockApiRequest.mock.calls.length;
+      provider.refresh();
+      expect((await provider.getChildren(sales)).map((c) => c.nodeType)).not.toContain('cubeRule');
+      expect(mockApiRequest.mock.calls.length).toBe(calls);
+    });
+
     it('clearCategoryCacheForServer evicts the has-rules cache too', async () => {
       const provider = makeProvider();
       const sales = await getCubeNode(provider);

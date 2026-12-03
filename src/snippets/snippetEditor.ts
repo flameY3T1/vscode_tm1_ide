@@ -40,7 +40,6 @@ export class SnippetEditorManager {
     const key     = snippetId ?? '__new__';
 
     const title = isNew ? 'Neuer TM1 Snippet' : `Snippet: ${snippet?.name ?? snippetId}`;
-    let disposed = false;
 
     // Without `viewColumn` the panel opens in the active group and thus in the
     // same window as the triggering click; an existing one is brought to the
@@ -50,9 +49,8 @@ export class SnippetEditorManager {
       title,
       html: (webview, extensionUri) => getSnippetEditorHtml(snippet, webview.cspSource,
         String(webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'out', 'webview', 'snippetEditor.js')))),
-      onDispose: () => { disposed = true; },
       onMessage: async (msg) => {
-        if (disposed || !msg) { return; }
+        if (!msg) { return; }
         if (msg.type === 'cancel') { panel!.dispose(); return; }
         if (msg.type === 'save') {
           if (!msg.trigger || !msg.name) {

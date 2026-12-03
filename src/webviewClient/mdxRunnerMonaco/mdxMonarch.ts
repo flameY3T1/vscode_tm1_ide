@@ -1,37 +1,18 @@
 import type * as monacoType from 'monaco-editor';
 import { formatMdx } from '../../mdx/formatMdxPure';
+import { MDX_KEYWORDS, MDX_FUNCTION_WORDS } from '../../mdx/mdxFunctions';
+import { defineVscodeThemes } from '../_shared/monacoVscodeTheme';
 
-// Standard MDX keywords. ignoreCase=true, so only one case form is needed here.
-const KEYWORDS = [
-  // Core clauses
-  'SELECT', 'FROM', 'WHERE', 'WITH', 'AS',
-  // Axis keywords
-  'ON', 'COLUMNS', 'ROWS', 'PAGES', 'CHAPTERS', 'SECTIONS', 'AXIS',
-  // Modifiers
-  'NON', 'EMPTY', 'NOT', 'AND', 'OR', 'XOR',
-  // Set / member functions
-  'MEMBERS', 'CHILDREN', 'DESCENDANTS', 'ANCESTORS', 'ANCESTOR', 'PARENT',
-  'HIERARCHIZE', 'ORDER', 'FILTER', 'DISTINCT', 'GENERATE',
-  'CROSSJOIN', 'UNION', 'INTERSECT', 'EXCEPT', 'EXISTS', 'LEAVES',
-  'HEAD', 'TAIL', 'SUBSET', 'ITEM',
-  'BOTTOMCOUNT', 'BOTTOMPERCENT', 'BOTTOMSUM',
-  'TOPCOUNT', 'TOPPERCENT', 'TOPSUM',
-  'DRILLDOWNLEVEL', 'DRILLUPMEMBER', 'DRILLDOWNMEMBER',
-  // TM1-specific
-  'TM1SUBSETALL', 'TM1FILTERBYLEVEL', 'TM1FILTERBYPATTERN',
-  'TM1SUBSETTOSET', 'TM1DRILLDOWNMEMBER',
-  'ELEMENT', 'ROLLUP',
-  // Aggregation
-  'SUM', 'AVG', 'MIN', 'MAX', 'COUNT', 'MEDIAN', 'AGGREGATE',
-  // Time / period
-  'YTD', 'QTD', 'MTD', 'WTD', 'PARALLELPERIOD', 'LAG', 'LEAD',
-  'PERIODSTODATE', 'CLOSINGPERIOD', 'OPENINGPERIOD',
-  // Calc / logical
-  'IIF', 'IS', 'NULL', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END',
-  'PROPERTIES', 'CURRENTMEMBER', 'DEFAULTMEMBER',
-  'DIMENSION', 'HIERARCHY', 'LEVEL', 'LEVELS',
-  'SET', 'MEMBER',
-];
+/** Monarch token -> scope of syntaxes/tm1mdx.tmLanguage.json, so a theme colors both editors alike. */
+const TOKEN_SCOPES: Record<string, string> = {
+  'comment': 'comment.line.mdx',
+  'string': 'string.quoted.double.mdx',
+  'number': 'constant.numeric.mdx',
+  'keyword': 'keyword.control.mdx',
+  'predefined': 'support.function.mdx',
+  'identifier.bracketed': 'variable.other.member.mdx',
+  'operator': 'keyword.operator.mdx',
+};
 
 export function registerMdxLanguage(monaco: typeof monacoType): void {
   monaco.languages.register({ id: 'mdx', extensions: ['.mdx'] });
@@ -68,13 +49,16 @@ export function registerMdxLanguage(monaco: typeof monacoType): void {
   monaco.languages.setMonarchTokensProvider('mdx', {
     ignoreCase: true,
     defaultToken: '',
-    keywords: KEYWORDS,
+    // One list for completion and colouring, split into the same two groups as
+    // the TextMate grammar. ignoreCase=true, so one case form is enough.
+    keywords: MDX_KEYWORDS,
+    functions: MDX_FUNCTION_WORDS,
     tokenizer: {
       root: [
         // Block comment
         [/\/\*/, { token: 'comment', next: '@comment' }],
-        // Line comment
-        [/--.*$/, 'comment'],
+        // Line comment — both servers take `//` as well (measured 2026-11-21).
+        [/(?:--|\/\/).*$/, 'comment'],
         // String literals (double + single quoted)
         [/"(?:""|[^"])*"/, 'string'],
         [/'(?:''|[^'])*'/, 'string'],
@@ -86,6 +70,7 @@ export function registerMdxLanguage(monaco: typeof monacoType): void {
         [/[A-Za-z_][A-Za-z0-9_]*/, {
           cases: {
             '@keywords': 'keyword',
+            '@functions': 'predefined',
             '@default': 'identifier',
           },
         }],
@@ -102,32 +87,25 @@ export function registerMdxLanguage(monaco: typeof monacoType): void {
     },
   });
 
-  monaco.editor.defineTheme('mdx-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
+  defineVscodeThemes(monaco, 'mdx', {
+    dark: [
       { token: 'comment', foreground: '6a9955', fontStyle: 'italic' },
       { token: 'string', foreground: 'ce9178' },
       { token: 'number', foreground: 'b5cea8' },
       { token: 'keyword', foreground: 'c586c0' },
+      { token: 'predefined', foreground: 'dcdcaa' },
       { token: 'identifier.bracketed', foreground: '9cdcfe' },
       { token: 'identifier', foreground: 'd4d4d4' },
       { token: 'operator', foreground: 'd4d4d4' },
       { token: 'delimiter', foreground: 'd4d4d4' },
     ],
-    colors: {},
-  });
-
-  monaco.editor.defineTheme('mdx-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [
+    light: [
       { token: 'comment', foreground: '008000', fontStyle: 'italic' },
       { token: 'string', foreground: 'a31515' },
       { token: 'number', foreground: '098658' },
       { token: 'keyword', foreground: 'af00db' },
+      { token: 'predefined', foreground: '795e26' },
       { token: 'identifier.bracketed', foreground: '001080' },
     ],
-    colors: {},
-  });
+  }, TOKEN_SCOPES);
 }

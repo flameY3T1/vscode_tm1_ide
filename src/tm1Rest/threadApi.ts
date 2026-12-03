@@ -6,6 +6,7 @@ import { parseBodySafe, parseODataValueBody, parseODataValueBodyBigIntIds } from
 import { encodeODataKey } from '../utils/odataKey';
 import { resolveAgent } from './transport/agent';
 import { isOk } from './httpError';
+import { isRunContext } from './transport/auth';
 import { INTERACTIVE_CAP_MS } from './timeouts';
 import { registerServerDisposer } from '../serverState/serverDisposeRegistry';
 
@@ -404,13 +405,18 @@ export async function cancelJob(cfg: Tm1Config, jobId: string, timeoutMs = 5000)
  * (`POST /api/v1/ExecuteProcessWithReturn`). Only set it for callers that ran
  * their TI inline — the match cannot tell two concurrent inline runs apart.
  *
+ * `context`: the run sent its own `TM1-SessionContext` (`runContextHeaders`);
+ * 11.8 shows it on that run's thread, which is then the answer. When no thread
+ * carries it (a setup that drops the header — only 11.8 direct is measured),
+ * the name match still applies, but only when it is unambiguous.
+ *
  * BOTH needles are scoped to our own login session where the server allows it
  * (see `pickOwnRow`): this lookup exists to cancel a run WE started, and the
  * named needle matches another user's run of the same object just as well.
  */
 export async function findExecutionThreadId(
   objectKind: 'Processes' | 'Chores', name: string, config: Tm1Config,
-  opts?: { includeTransient?: boolean },
+  opts?: { includeTransient?: boolean; context?: string },
 ): Promise<number | undefined> {
   try {
     // Always join the owning session — it is the only thing that tells our run
@@ -425,12 +431,20 @@ export async function findExecutionThreadId(
     if (res.statusCode !== 200) { return undefined; }
     const threads = parseODataValueBody<ThreadRow>(res);
     const active = threads.filter(th => th.State !== 'Idle');
+    const context = opts?.context;
+    const own = context === undefined ? undefined : active.find(th => th.Context === context);
+    if (own) { return own.ID; }
+    // A thread tagged with ANOTHER run's context is provably not ours, e.g. the
+    // older twin while our own thread is not listed yet.
+    const candidates = context === undefined ? active
+      : active.filter(th => !isRunContext(th.Context));
     const needle = `${objectKind}('${name}')/tm1.Execute`;
-    let named = active.filter(th => (th.Function ?? '').includes(needle));
+    let named = candidates.filter(th => (th.Function ?? '').includes(needle));
     // For processes, fall back to ObjectName for non-REST contexts.
     if (named.length === 0 && objectKind === 'Processes') {
-      named = active.filter(th => th.ObjectName === name);
+      named = candidates.filter(th => th.ObjectName === name);
     }
+    if (context !== undefined && named.length > 1) { return undefined; }
     const t = await pickOwnRow(config, named);
     if (t) { return t.ID; }
     if (!wantTransient) { return undefined; }
@@ -440,9 +454,10 @@ export async function findExecutionThreadId(
     // one would kill somebody else's run. No session signal → no cancel.
     const mine = await fetchOwnSessionId(config);
     if (mine === undefined) { return undefined; }
-    const own = active.find(th =>
+    const inline = candidates.filter(th =>
       (th.Function ?? '').includes('ExecuteProcessWithReturn') && sameSession(sessionIdOf(th), mine));
-    return own?.ID;
+    if (context !== undefined && inline.length > 1) { return undefined; }
+    return inline[0]?.ID;
   } catch {
     return undefined;
   }
@@ -463,15 +478,24 @@ export async function findExecutionThreadId(
  * a stale queued job can never be mistaken for it.
  *
  * Both needles are session-scoped exactly like in {@link findExecutionThreadId}.
+ *
+ * `requestId`: the run started as `Prefer: respond-async` and TM1 reported its
+ * request id, the Job id without its `-00` suffix — that Job is the answer.
  */
 export async function findExecutionJobId(
   objectKind: 'Processes' | 'Chores', name: string, config: Tm1Config,
-  opts?: { includeTransient?: boolean },
+  opts?: { includeTransient?: boolean; requestId?: string },
 ): Promise<string | undefined> {
   try {
     // Same reasoning as in findExecutionThreadId: a match is only provably OURS
     // when it can be scoped to our own session, which needs the Session nav.
     const wantTransient = opts?.includeTransient === true;
+    const requestId = opts?.requestId;
+    if (requestId !== undefined) {
+      const plain = await apiRequest('GET', 'Jobs', undefined, INTERACTIVE_CAP_MS, config);
+      if (plain.statusCode !== 200) { return undefined; }
+      return parseODataValueBody<V12Job>(plain).find(job => job.ID.startsWith(requestId))?.ID;
+    }
     let res = await apiRequest('GET', 'Jobs?$expand=Session', undefined, INTERACTIVE_CAP_MS, config);
     if (res.statusCode !== 200) {
       res = await apiRequest('GET', 'Jobs', undefined, INTERACTIVE_CAP_MS, config);

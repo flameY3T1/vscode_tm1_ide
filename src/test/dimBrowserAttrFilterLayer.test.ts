@@ -44,14 +44,14 @@ describe('attribute filter as a layer', () => {
   it('writes INSTR(UCASE(Properties)) into the expression', () => {
     const v = pushIntent(initialView('tree'), { kind: 'filter', layer: schicht });
     expect(storedMdx(v, 'aa', 'aa')).toBe(
-      '{FILTER({[aa].[aa].Members}, INSTR(UCASE([aa].[aa].CurrentMember.Properties("SITENAME")), UCASE("depot")) > 0)}',
+      '{FILTER({[aa].[aa].MEMBERS}, INSTR(UCASE([aa].[aa].CURRENTMEMBER.PROPERTIES("SITENAME")), UCASE("depot")) > 0)}',
     );
   });
 
   it('escapes attribute name AND search value as string literals', () => {
     const v = pushIntent(initialView('tree'),
       { kind: 'filter', layer: { kind: 'attr', attrs: ['a]b'], value: '12" x]y' } });
-    expect(storedMdx(v, 'aa', 'aa')).toContain('Properties("a]b")');
+    expect(storedMdx(v, 'aa', 'aa')).toContain('PROPERTIES("a]b")');
     expect(storedMdx(v, 'aa', 'aa')).toContain('UCASE("12"" x]y")');
   });
 

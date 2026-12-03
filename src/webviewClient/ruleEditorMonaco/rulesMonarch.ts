@@ -1,4 +1,24 @@
 import type * as monacoType from 'monaco-editor';
+import { defineVscodeThemes } from '../_shared/monacoVscodeTheme';
+
+/** Monarch token -> scope of syntaxes/rules.tmLanguage.json, so a theme colors both editors alike. */
+const TOKEN_SCOPES: Record<string, string> = {
+  'comment': 'comment.line.number-sign.tm1rules',
+  'string': 'string.quoted.single.tm1rules',
+  'string.cellref': 'string.quoted.single.tm1rules',
+  'number': 'constant.numeric.tm1rules',
+  'keyword.section': 'keyword.control.section.tm1rules',
+  'keyword.control': 'keyword.control.tm1rules',
+  'keyword.ruletype': 'storage.type.rule.tm1rules',
+  'keyword.feeder': 'keyword.operator.feeder.tm1rules',
+  'keyword.dimelem': 'variable.other.tm1rules',
+  // One Monarch bucket for all builtins: the grammar's DB/math/string split is not available here.
+  'type.identifier': 'support.function.math.tm1rules',
+  'identifier': 'variable.other.tm1rules',
+  'identifier.cellref': 'variable.other.cell-ref.tm1rules',
+  'delimiter.cellref': 'variable.other.cell-ref.tm1rules',
+  'operator': 'keyword.operator.tm1rules',
+};
 
 const SECTION_KEYWORDS = ['SKIPCHECK', 'FEEDERS', 'FEEDSTRINGS', 'STET', 'CONTINUE'];
 const CONTROL_FLOW     = ['IF', 'ELSE', 'ELSEIF', 'ENDIF'];
@@ -70,10 +90,8 @@ export function registerRulesLanguage(
     },
   });
 
-  monaco.editor.defineTheme('tm1rules-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
+  defineVscodeThemes(monaco, 'tm1rules', {
+    dark: [
       { token: 'comment', foreground: '6a9955', fontStyle: 'italic' },
       { token: 'string', foreground: 'ce9178' },
       { token: 'string.cellref', foreground: 'ce9178' },
@@ -89,13 +107,7 @@ export function registerRulesLanguage(
       { token: 'delimiter.cellref', foreground: '4ec9b0' },
       { token: 'operator', foreground: 'd4d4d4' },
     ],
-    colors: {},
-  });
-
-  monaco.editor.defineTheme('tm1rules-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [
+    light: [
       { token: 'comment', foreground: '008000', fontStyle: 'italic' },
       { token: 'string', foreground: 'a31515' },
       { token: 'string.cellref', foreground: 'a31515' },
@@ -110,6 +122,5 @@ export function registerRulesLanguage(
       { token: 'identifier.cellref', foreground: '267f99' },
       { token: 'delimiter.cellref', foreground: '267f99' },
     ],
-    colors: {},
-  });
+  }, TOKEN_SCOPES);
 }

@@ -154,7 +154,7 @@ describe('The caller\'s preselection', () => {
 
   it('an empty preselection leaves the starting base in place', () => {
     startView('aa', 'aa', post, []);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
   });
 
   it('preselected like this, the view is NO longer "the whole dimension"', () => {
@@ -182,8 +182,8 @@ describe('The caller\'s axis expression beats the name list', () => {
     //
     // The old path does the same and says so in `consumePendingSourceMdx`:
     // "Where an expression exists, IT is the statement."
-    startView('aa', 'aa', post, ['d', 'a'], '{DRILLUPMEMBER({[aa].[aa].Members}, {[aa].[aa].[d]})}');
-    expect(currentMdx()).toBe('{DRILLUPMEMBER({[aa].[aa].Members}, {[aa].[aa].[d]})}');
+    startView('aa', 'aa', post, ['d', 'a'], '{DRILLUPMEMBER({[aa].[aa].MEMBERS}, {[aa].[aa].[d]})}');
+    expect(currentMdx()).toBe('{DRILLUPMEMBER({[aa].[aa].MEMBERS}, {[aa].[aa].[d]})}');
     expect(posted.filter((p) => p.type === 'fetchViewRows')).toHaveLength(1);
   });
 

@@ -11,6 +11,7 @@ import { getL10n } from '../_shared/l10n';
 import { attachTitleCombo } from '../_shared/filterCombo';
 import { sortViewsForPicker, viewOptionValue, viewOptionLabel, parseViewOptionValue } from './viewPickerPure';
 import { nextReqId } from './reqGuard';
+import { escapeHtml as escH } from '../htmlUtils';
 
 const L = getL10n();
 
@@ -39,10 +40,6 @@ export function ensureViewsFetched(): void {
 export function syncReloadViewEnabled(): void {
   const r = getRefs();
   r.btnReloadView.disabled = state.loading || r.viewSelect.value === '__none__';
-}
-
-function escH(s: string): string {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 }
 
 /**

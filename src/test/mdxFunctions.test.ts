@@ -47,4 +47,9 @@ describe('mdxFunctions tables', () => {
       expect(f.snippet.length).toBeGreaterThan(0);
     }
   });
+
+  it('offers no name twice', () => {
+    const names = ALL_FUNCTIONS.map(f => f.name);
+    expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+  });
 });

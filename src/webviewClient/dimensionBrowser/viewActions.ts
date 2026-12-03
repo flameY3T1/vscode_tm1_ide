@@ -16,6 +16,11 @@ import { setSelectionAsBase } from './viewLayers';
 
 const L = getL10n();
 
+/** Injected by `dimensionBrowserWebview.ts`: the connected server is v12. Read per call, not at load. */
+function serverIsV12(): boolean {
+  return (globalThis as unknown as { __tm1ServerV12?: boolean }).__tm1ServerV12 === true;
+}
+
 /**
  * Back to the starting base, with an empty stack - "Show all".
  *
@@ -92,8 +97,10 @@ export function setBase(kind: BaseKind): void {
  *
  * Return: `true` if the new path has handled the action. `false` means
  * "not my business" - the caller then decides itself.
+ *
+ * `rowIdx`: the clicked row. A name can occur several times; only the row says which occurrence.
  */
-export function applyCtxAction(action: CtxAction, member: string): boolean {
+export function applyCtxAction(action: CtxAction, member: string, rowIdx?: number): boolean {
   if (!vr.run) { flashBanner(L.vwNoDim ?? ''); return true; }
   const plan = planCtxAction(action, { member, marked: markedNames() });
   switch (plan.kind) {
@@ -136,13 +143,16 @@ export function applyCtxAction(action: CtxAction, member: string): boolean {
       });
       return true;
     case 'rollup': {
-      const row = vr.rows.find((r) => r.name === member);
+      const at = rowIdx !== undefined && vr.rows[rowIdx]?.name === member
+        ? rowIdx : vr.rows.findIndex((r) => r.name === member);
+      const row = vr.rows[at];
       if (!row) { flashBanner(L.vwNothingMarked ?? ''); return true; }
       vr.run.previousView = vr.run.view;
       vr.run.preview = null;
-      vr.run.view = pushIntent(vr.run.view, {
-        kind: 'rollup', member, ancestors: row.ancestors.map((a) => a.name),
-      });
+      // v12: the row index IS the position in the server set (`pickParentAt`).
+      vr.run.view = pushIntent(vr.run.view, serverIsV12()
+        ? { kind: 'rollup', member, at }
+        : { kind: 'rollup', member, ancestors: row.ancestors.map((a) => a.name) });
       fetchRows();
       return true;
     }

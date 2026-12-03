@@ -136,7 +136,7 @@ export function registerProcessCommands(ctx: ActivationContext): void {
 
         const { result, cancelled } = await runCancellableProcess(
           vscode.l10n.t('TM1: Running "{0}"…', name), name, cfg,
-          () => executeProcess(name, parameters, cfg),
+          (tag) => executeProcess(name, parameters, cfg, tag),
         );
         if (cancelled) {
           vscode.window.showWarningMessage(vscode.l10n.t('TM1: "{0}" was cancelled.', name));

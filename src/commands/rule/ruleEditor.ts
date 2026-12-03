@@ -1,5 +1,6 @@
 import { setPanelIcon } from '../../webviews/panelIcons';
 import { muteWebviewOnDispose } from '../../webviews/webviewPanelHost';
+import { answerThemeTokens } from '../../webviews/themeTokenColors';
 import * as vscode from 'vscode';
 import { apiRequest } from '../../tm1Client';
 import type { Tm1Config } from '../../tm1Rest/transport/types';
@@ -31,6 +32,7 @@ import type {
 } from '../../webviewClient/ruleEditorMonaco/protocol';
 import { registerServerDisposer } from '../../serverState/serverDisposeRegistry';
 import { postTo } from '../../webviews/typedPost';
+import { cacheScope } from '../../tm1Rest/transport/session';
 
 function post(panel: vscode.WebviewPanel, msg: HostToWebview): void {
   postTo<HostToWebview>(panel.webview, msg);
@@ -175,7 +177,7 @@ export class RuleEditorManager {
       postTo<HostToWebview>(panel.webview, { type: 'formatConfig', config: loadRuleFormatConfig(serverKey) });
       postTo<HostToWebview>(panel.webview, { type: 'rulesLintConfig', config: loadRulesLintConfig(serverKey) });
       // Server-side lint runs once after load
-      lintRulesServer(rulesText, boundApi).then(serverDiags => {
+      lintRulesServer(rulesText, boundApi, cacheScope(config)).then(serverDiags => {
         if (serverDiags.length > 0) {
           postTo<HostToWebview>(panel.webview, {
             type: 'lintResults',
@@ -197,6 +199,7 @@ export class RuleEditorManager {
     // early `monacoReady` is never lost.
     panel.webview.onDidReceiveMessage(async (msg: WebviewToHost) => {
       if (!msg || !msg.type) { return; }
+      if (answerThemeTokens(panel.webview, msg)) { return; }
 
       switch (msg.type) {
         case 'openExternal': {
@@ -371,7 +374,7 @@ export class RuleEditorManager {
           clearTimeout(serverLintTimer);
           serverLintTimer = setTimeout(() => {
             const codeAtTimeout = latestCode;
-            lintRulesServer(codeAtTimeout, boundApi).then(serverDiags => {
+            lintRulesServer(codeAtTimeout, boundApi, cacheScope(config)).then(serverDiags => {
               if (!panel.visible) { return; }
               const all = applyRulesLintConfig(
                 [...lintRules(codeAtTimeout), ...serverDiags],

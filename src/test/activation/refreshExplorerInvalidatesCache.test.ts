@@ -12,7 +12,7 @@ import { invalidateCache } from '../../providers/fetchNames';
 import { registerTreeCommands } from '../../activation/registerTreeCommands';
 
 function makeCtx() {
-  const treeDataProvider = { refresh: vi.fn(), refreshNode: vi.fn() };
+  const treeDataProvider = { refresh: vi.fn(), refreshFromServer: vi.fn(), refreshNode: vi.fn() };
   const tiDiagnostics = { refreshAll: vi.fn() };
   return {
     ctx: {
@@ -47,6 +47,6 @@ describe('tm1.refreshExplorer', () => {
 
     expect(invalidateCache).toHaveBeenCalledTimes(1);
     expect(tiDiagnostics.refreshAll).toHaveBeenCalledTimes(1);
-    expect(treeDataProvider.refresh).toHaveBeenCalledTimes(1);
+    expect(treeDataProvider.refreshFromServer).toHaveBeenCalledTimes(1);
   });
 });

@@ -41,6 +41,11 @@ describe('parseExpectedCsv', () => {
     expect(r[1]).toEqual({ cube: 'Notes', coord: ['Feb'], value: 'Bye' });
   });
 
+  it('keeps an empty value as an empty string, not 0', () => {
+    const r = parseExpectedCsv('Notes,Jan,\nNotes,Feb,Bye\n');
+    expect(r[0]).toEqual({ cube: 'Notes', coord: ['Jan'], value: '' });
+  });
+
   it('handles single-coord rows', () => {
     const r = parseExpectedCsv('Cube,A,1\n');
     expect(r[0]).toEqual({ cube: 'Cube', coord: ['A'], value: 1 });

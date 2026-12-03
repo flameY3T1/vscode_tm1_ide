@@ -49,6 +49,44 @@ describe('runCancellableProcess', () => {
    */
   const runningOp = <T>(value: T) => () => new Promise<T>(r => setTimeout(() => r(value), 0));
 
+  it('names a v11 process run: the op sends the context the cancel lookup searches for', async () => {
+    vi.mocked(findExecutionThreadId).mockResolvedValue(42);
+    armAutoCancel();
+    let sent: Record<string, string> | undefined;
+    await runCancellableProcess('title', 'Proc', { version: 'v11' } as never, (tag) => {
+      sent = tag.headers;
+      return runningOp('done')();
+    });
+    const context = sent?.['TM1-SessionContext'];
+    expect(context).toMatch(/^vscode-tm1-ide\/.+ run-[0-9a-f]{8}$/);
+    expect(sent?.['TM1-Session-Context']).toBe(context);
+    expect(vi.mocked(findExecutionThreadId).mock.calls[0]?.[3]).toMatchObject({ context });
+    expect(listRuns()).toHaveLength(0);
+  });
+
+  it('names a v12 process run by the request id its async start reports', async () => {
+    // v12 keeps the context per session, so no headers; the Job is found by request id.
+    vi.mocked(findExecutionJobId).mockResolvedValue('req-1-00');
+    let headers: Record<string, string> | undefined = {};
+    await runCancellableProcess('title', 'Proc', { version: 'v12' } as never, (tag) => {
+      headers = tag.headers;
+      tag.async?.onJob('req-1');
+      const run = listRuns()[0]!;
+      expect(tag.async?.isLive()).toBe(true);
+      cancelRun(run.id);
+      return runningOp('done')();
+    });
+    expect(headers).toBeUndefined();
+    expect(vi.mocked(findExecutionJobId).mock.calls[0]?.[3]).toMatchObject({ requestId: 'req-1' });
+    expect(cancelJob).toHaveBeenCalledWith(expect.anything(), 'req-1-00');
+  });
+
+  it('leaves chores untagged', async () => {
+    let seen: unknown;
+    await runCancellableExecution('t', 'Chores', 'C', { version: 'v11' } as never, async (tag) => { seen = tag; return 1; });
+    expect(seen).toEqual({});
+  });
+
   it('returns the op result and cancelled=false on normal completion', async () => {
     const { result, cancelled } = await runCancellableProcess(
       'title', 'Proc', undefined as never, async () => ({ status: 'Successful' }),
@@ -66,7 +104,7 @@ describe('runCancellableProcess', () => {
     const { cancelled } = await runCancellableProcess('t', 'MyProc', cfg, runningOp({ status: '' }));
 
     expect(cancelled).toBe(true);
-    expect(findExecutionThreadId).toHaveBeenCalledWith('Processes', 'MyProc', cfg, undefined);
+    expect(findExecutionThreadId).toHaveBeenCalledWith('Processes', 'MyProc', cfg, { context: expect.stringMatching(/ run-/) });
     expect(cancelThread).toHaveBeenCalledWith(cfg, 42);
   });
 
@@ -87,7 +125,7 @@ describe('runCancellableProcess', () => {
 
     const cfg = { serverUrl: 'http://s' } as any;
     await runCancellableExecution('t', 'Chores', 'MyChore', cfg, runningOp({}));
-    expect(findExecutionThreadId).toHaveBeenCalledWith('Chores', 'MyChore', cfg, undefined);
+    expect(findExecutionThreadId).toHaveBeenCalledWith('Chores', 'MyChore', cfg, { context: undefined });
     expect(cancelThread).toHaveBeenCalledWith(cfg, 77);
   });
 
@@ -113,13 +151,44 @@ describe('runCancellableProcess', () => {
     cancelImmediately();
 
     const cfg = { serverUrl: 'http://s', version: 'v12' } as any;
-    const { cancelled } = await runCancellableProcess('t', 'MyProc', cfg, runningOp({}), { includeTransient: true });
+    const { cancelled } = await runCancellableProcess('t', 'MyProc', cfg, (tag) => {
+      tag.async?.onJob('f7308ee4-…');
+      return runningOp({})();
+    }, { includeTransient: true });
 
     expect(cancelled).toBe(true);
-    expect(findExecutionJobId).toHaveBeenCalledWith('Processes', 'MyProc', cfg, { includeTransient: true });
+    expect(findExecutionJobId).toHaveBeenCalledWith('Processes', 'MyProc', cfg, { includeTransient: true, requestId: 'f7308ee4-…' });
     expect(cancelJob).toHaveBeenCalledWith(cfg, 'f7308ee4-…-00');
     expect(findExecutionThreadId).not.toHaveBeenCalled();
     expect(cancelThread).not.toHaveBeenCalled();
+  });
+
+  it('v12: a cancel before the start is confirmed waits for the request id, then cancels exactly that job', async () => {
+    vi.mocked(findExecutionJobId).mockResolvedValue('late-00');
+    cancelImmediately();
+    let confirm: ((id: string) => void) | undefined;
+    const { cancelled } = await runCancellableProcess('t', 'P', { serverUrl: 'http://s', version: 'v12' } as any, (tag) => {
+      confirm = tag.async?.onJob;
+      return new Promise(r => setTimeout(() => {
+        expect(findExecutionJobId).not.toHaveBeenCalled(); // no name lookup while the 202 is pending
+        confirm!('late');
+        setTimeout(() => r({}), 0);
+      }, 0));
+    });
+    expect(cancelled).toBe(true);
+    expect(findExecutionJobId).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(findExecutionJobId).mock.calls[0]?.[3]).toMatchObject({ requestId: 'late' });
+    expect(cancelJob).toHaveBeenCalledTimes(1);
+    expect(cancelJob).toHaveBeenCalledWith(expect.anything(), 'late-00');
+  });
+
+  it('v12: a synchronous answer (no request id) never sends a name-based cancel', async () => {
+    vi.mocked(findExecutionJobId).mockResolvedValue('foreign-00');
+    cancelImmediately();
+    const { cancelled } = await runCancellableProcess('t', 'P', { serverUrl: 'http://s', version: 'v12' } as any, runningOp({}));
+    expect(cancelled).toBe(false);
+    expect(findExecutionJobId).not.toHaveBeenCalled();
+    expect(cancelJob).not.toHaveBeenCalled();
   });
 
   it('does not touch the thread path on v12 when no job matches', async () => {
@@ -221,7 +290,7 @@ describe('runCancellableProcess', () => {
 
     const cfg = { serverUrl: 'http://s' } as any;
     await runCancellableProcess('t', '}VSCode_SaveDataAll', cfg, runningOp({}), { includeTransient: true });
-    expect(findExecutionThreadId).toHaveBeenCalledWith('Processes', '}VSCode_SaveDataAll', cfg, { includeTransient: true });
+    expect(findExecutionThreadId).toHaveBeenCalledWith('Processes', '}VSCode_SaveDataAll', cfg, { includeTransient: true, context: expect.stringMatching(/ run-/) });
     expect(cancelJob).not.toHaveBeenCalled();
   });
 

@@ -99,8 +99,10 @@ export async function _picklistMaps(
   // the rule call is skipped entirely. The answer also tells the client
   // whether the single-cell query on double-click could find anything at
   // all.
+  // In an attribute cube the element's Picklist attribute is data being edited, not a cell constraint.
+  const isAttrCube = cubeName.toLowerCase().startsWith('}elementattributes_');
   const [picklistByElem, picklistCubePresent] = await Promise.all([
-    fetchElementPicklists(config, dims),
+    isAttrCube ? Promise.resolve({}) : fetchElementPicklists(config, dims),
     hasPicklistCube(config, cubeName),
   ]);
   const picklistByRuleElem = picklistCubePresent

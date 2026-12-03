@@ -43,7 +43,7 @@ describe('viewPath', () => {
     startView('aa', 'aa', post);
     expect(rowPosted()).toHaveLength(1);
     expect(posted[0].type).toBe('fetchViewRows');
-    expect(posted[0].mdx).toContain('[aa].[aa].Members');
+    expect(posted[0].mdx).toContain('[aa].[aa].MEMBERS');
   });
 
   it('fetches one row more than it shows', () => {

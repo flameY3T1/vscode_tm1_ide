@@ -3,6 +3,7 @@ import { setPanelIcon } from './panelIcons';
 import { errMsg } from '../utils/errMsg';
 import { registerWindow, unregisterWindow } from '../workbench/windowRegistry';
 import { runWithAbortSignal } from '../tm1Rest/transport/abortScope';
+import { answerThemeTokens } from './themeTokenColors';
 
 /**
  * Substitute webview for a closed panel.
@@ -193,6 +194,7 @@ export class WebviewPanelHost<TMsg = unknown> {
       // replaces the hand-written `if (panelDisposed) return;` line at the
       // start of every consumer.
       if (disposed) { return; }
+      if (answerThemeTokens(webview, msg)) { return; }
       try {
         await runWithAbortSignal(abort.signal, () => args.onMessage(msg, panel));
       } catch (e) {

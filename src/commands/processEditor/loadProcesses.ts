@@ -204,7 +204,7 @@ export function buildProFile(p: any): string {
   // Datasource block
   // Password stripped: the ciphertext is portable across servers, so it must not
   // land in an exported file. See `utils/dataSourceWire#redactPassword`. Nothing
-  // is lost — the .pro READ path (`utils/proFile#toRestDataSource`) has never
+  // is lost — the .pro READ path (`utils/proFile#toRestDataSourceType`) has never
   // carried a password, so line 565 was write-only anyway.
   lines.push(...buildDatasourceBlock(redactPassword(p.DataSource)));
 

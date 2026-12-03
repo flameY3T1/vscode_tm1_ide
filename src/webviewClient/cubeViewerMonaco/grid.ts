@@ -25,7 +25,7 @@ import { buildGridCtx, computeVisibleAxes, MAX_COLS } from './gridAxes';
 import { makeToggleHtml } from './gridLabels';
 import { buildThead } from './gridHeader';
 import { buildDataRow as buildRowFor, _fmtDisplay, setRenderTitles } from './gridCells';
-import { wireColumnResize } from './gridResize';
+import { fitRowDims, updateRowFreeze, wireColumnResize } from './gridResize';
 import { wireGridClick } from './gridClick';
 import { stripMatrixNameMapPrototypes } from './parentMergePure';
 
@@ -128,6 +128,7 @@ export function renderGrid(matrix: MatrixData): void {
   // ── Table structure ──────────────────────────────────────
   // Expose the row-dim list to the (closure-free) resize handler for cumulative offsets.
   state.renderedRowDims = rowAxisDims;
+  fitRowDims(refs.gridContainer);
   const numHdrCols = (rowTuples && rowAxisDims.length > 1) ? rowAxisDims.length : 1;
   const totalCols  = numHdrCols + colIdx.length;
 
@@ -149,6 +150,7 @@ export function renderGrid(matrix: MatrixData): void {
   refs.gridContainer.innerHTML = '';
   refs.gridContainer.appendChild(table);
   refs.gridContainer.style.display = 'block';
+  updateRowFreeze(refs.gridContainer);
   refs.placeholder.style.display = 'none';
   // Delegated column-resize handler on the stable container (wired once).
   wireColumnResize();

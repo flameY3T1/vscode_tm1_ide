@@ -126,6 +126,8 @@ export type Tm1Config = Tm1ConfigBase & Tm1Auth;
 export interface Tm1Response<B> {
   statusCode: number;
   body: B;
+  /** Response headers of the request itself (absent on synthetic answers). */
+  headers?: import('http').IncomingHttpHeaders;
   v12MintFailure?: { status: number; detail?: string; code?: string };
 }
 

@@ -175,9 +175,7 @@ function extractIdentifierParts(raw: string, env: import('./variableEnv').Proces
   const parts: ResolverArgPart[] = [];
   const seen = new Set<string>();
 
-  const neutral = raw
-    .replace(/'[^']*'/g, s => ' '.repeat(s.length))
-    .replace(/#.*$/, '');
+  const neutral = neutralizeLine(raw);
 
   IDENTIFIER_SCAN_RE.lastIndex = 0;
   let m: RegExpExecArray | null;

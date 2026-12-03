@@ -13,7 +13,7 @@ import { layerLabel } from '../webviewClient/dimensionBrowser/viewTrail';
 import { initialView, pushIntent, setLevelFilter, currentLevels } from '../webviewClient/dimensionBrowser/intents';
 
 const mit = (layer: FilterLayer) => pushIntent(initialView('tree'), { kind: 'filter', layer });
-const S = '{[aa].[aa].Members}';
+const S = '{[aa].[aa].MEMBERS}';
 
 /**
  * Measured live on `aa` (2026-08-23), tree order `sum a d c a x b xxx x xx`:

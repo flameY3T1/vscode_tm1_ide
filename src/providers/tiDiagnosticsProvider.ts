@@ -6,7 +6,9 @@ import { LintDiagnose, TiSection } from '../tiLogicVisualizer/lintTypes';
 import { lintRules, lintRulesServer, RulesLintDiagnose } from '../tiLogicVisualizer/rulesLinter';
 import { lintTiServer } from '../tiLogicVisualizer/tiServerLinter';
 import { apiRequest } from '../tm1Client';
-import { serverConfigForFile, serverConfigForUri } from './serverConfigForFile';
+import { boundServerForUri, serverConfigForFile } from './serverConfigForFile';
+import { getConnectedIds } from '../serverState/state';
+import { getServerProfile } from '../serverState/profiles';
 import { peekReferenceIndex } from '../references/referenceIndexService';
 import { fetchNames } from './fetchNames';
 import * as fs from 'fs';
@@ -25,6 +27,7 @@ import { parseLintSuppressions, filterSuppressed } from '../tiLogicVisualizer/ti
 import { censusHierarchyStyle } from '../tiLogicVisualizer/tiLinter/hierarchyStylePure';
 import { renderLintMessage } from './lintLocalize';
 import { isV12Active } from '../utils/v12Mode';
+import { cacheScope } from '../tm1Rest/transport/session';
 
 /** What the checks need from a process file, parsed once (see `_fileContext`). */
 interface FileContext {
@@ -63,6 +66,9 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
     textDecoration: 'line-through',
   });
 
+  /** Which server the active process or rules file's server checks run against. */
+  private readonly serverStatus = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 98);
+
   constructor() {
     this.collection = vscode.languages.createDiagnosticCollection('ti-linter');
 
@@ -91,8 +97,10 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
       // Re-apply decorations when the user switches to a different editor tab
       vscode.window.onDidChangeActiveTextEditor(editor => {
         if (editor) { this.applyV12Decorations(editor.document, [editor]); }
+        this.updateServerStatus(editor);
       }),
     );
+    this.updateServerStatus();
   }
 
   /** Re-run diagnostics on all open .pro/.ti documents (e.g. after V12-mode toggle). */
@@ -100,6 +108,27 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
     for (const doc of vscode.workspace.textDocuments) {
       this.updateDiagnostics(doc);
     }
+    this.updateServerStatus();
+  }
+
+  /** Shows the server of the active .pro/.ti, or warns that none can be told apart. */
+  private updateServerStatus(editor = vscode.window.activeTextEditor): void {
+    if (!editor || (editor.document.languageId !== 'ti' && editor.document.languageId !== 'tm1rules') || getConnectedIds().length === 0) {
+      this.serverStatus.hide();
+      return;
+    }
+    const bound = boundServerForUri(editor.document.uri);
+    if (bound) {
+      const name = getServerProfile(bound.id)?.name ?? bound.cfg.serverUrl;
+      this.serverStatus.text = `$(server) ${name}`;
+      this.serverStatus.tooltip = vscode.l10n.t('Server checks for this file run against "{0}".', name);
+      this.serverStatus.backgroundColor = undefined;
+    } else {
+      this.serverStatus.text = `$(server) ${vscode.l10n.t('No server')}`;
+      this.serverStatus.tooltip = vscode.l10n.t('Server checks are off for this file: it lies in no git folder of a connected server, and more than one server is connected.');
+      this.serverStatus.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+    }
+    this.serverStatus.show();
   }
 
   dispose(): void {
@@ -108,6 +137,7 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
     for (const d of this.disposables) { d.dispose(); }
     this.collection.dispose();
     this.v12DecoType.dispose();
+    this.serverStatus.dispose();
   }
 
   /** Debounced entry for rapid edits — coalesces bursts into one full-document lint. */
@@ -123,7 +153,7 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
 
   /** Apply (or clear) strikethrough decorations on all visible editors for this document. */
   private applyV12Decorations(doc: vscode.TextDocument, editors: readonly vscode.TextEditor[]): void {
-    const enabled = isV12Active(serverConfigForUri(doc.uri));
+    const enabled = isV12Active(boundServerForUri(doc.uri)?.cfg);
     const ranges = enabled ? this.computeV12Ranges(doc.getText()) : [];
     for (const ed of editors) {
       if (ed.document === doc) { ed.setDecorations(this.v12DecoType, ranges); }
@@ -156,8 +186,9 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
 
       // Async server checks — fire and forget; discard if a newer lint has started
       const docUri = doc.uri;
-      const ruxCfg = serverConfigForUri(doc.uri);
-      lintRulesServer(text, (method, path) => apiRequest(method, path, undefined, undefined, ruxCfg)).then(serverDiags => {
+      const ruxCfg = boundServerForUri(doc.uri)?.cfg;
+      if (!ruxCfg) { return; }
+      lintRulesServer(text, (method, path) => apiRequest(method, path, undefined, undefined, ruxCfg), cacheScope(ruxCfg)).then(serverDiags => {
         if (this._ruxVersion.get(uriStr) !== version) { return; }
         this.collection.set(docUri, [...syncDiags, ...serverDiags].map(d => this.toRulesDiagnostic(d)));
       }).catch(() => { /* no server connection — silently ignore */ });
@@ -179,8 +210,10 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
     this.applyV12Decorations(doc, vscode.window.visibleTextEditors);
 
     // Async server-side validation — fire and forget; discard if a newer lint has started
+    // No server bound without a guess: only the checks that need no server.
+    const cfg = boundServerForUri(doc.uri)?.cfg;
+    if (!cfg) { return; }
     const docUri = doc.uri;
-    const cfg = serverConfigForUri(doc.uri);
     lintTiServer(text, (method, path) => apiRequest(method, path, undefined, undefined, cfg), (ep) => fetchNames(ep, cfg), { nameWhitespaceInsensitive: vscode.workspace.getConfiguration('tm1').get<boolean>('lint.nameWhitespaceInsensitive', true) }, (name) => peekReferenceIndex(cfg)?.processParams.get(name.toLowerCase())).then(serverDiags => {
       if (this._tiVersion.get(uriStr) !== tiVer) { return; }
       // `syncDiags` is already filtered; the second pass costs nothing and
@@ -209,9 +242,9 @@ export class TiDiagnosticsProvider implements vscode.Disposable {
     const processName = headerName || baseName || undefined;
     const nameWhitespaceInsensitive = vscode.workspace.getConfiguration('tm1').get<boolean>('lint.nameWhitespaceInsensitive', true);
     // A .pro/.ti file inside a connected server's git folder belongs to that server; any
-    // other file has no binding, and the active connection is the only context there is.
+    // other file only to the sole connection. With several, the setting alone decides.
     // Process editors do NOT come through here; each of those uses its own panel's config.
-    const v12Mode = isV12Active(uri ? serverConfigForUri(uri) : serverConfigForFile(fileName));
+    const v12Mode = isV12Active(uri ? boundServerForUri(uri)?.cfg : serverConfigForFile(fileName));
     const lintOptions = { ...(bedrockMode ? { bedrockMode: true } : {}), processName, nameWhitespaceInsensitive, v12Mode };
     const ctx = this._fileContext(text, fileName, uri);
     const sections = ctx.chunks;

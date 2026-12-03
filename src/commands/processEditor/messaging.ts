@@ -17,7 +17,7 @@ import { lintAllSections } from './processEditorLint';
 import { postV12Mode } from './lifecycle';
 import { errMsg } from '../../utils/errMsg';
 import {
-  _debugSessions, _sessions, isLive, type PanelSession,
+  _debugSessions, _sessions, type PanelSession,
   capitalizeSection, serverLabel,
 } from './state';
 import { handleAsciiPreview } from './asciiPreview';
@@ -228,23 +228,15 @@ const processEditorTable: DispatchTable<WebviewToHost, ProcessEditorCtx> = {
       } else {
         execParams = [];
       }
-      postTo<HostToWebview>(panel.webview, { type: 'setExecuting', running: true });
-      try {
-        const { result, cancelled } = await runCancellableProcess(
-          vscode.l10n.t('"{0}" running …', processName), processName, config,
-          () => executeProcess(processName, execParams, config),
-        );
-        if (cancelled) {
-          vscode.window.showWarningMessage(vscode.l10n.t('Process "{0}" was cancelled.', processName));
-        } else if (result) {
-          await notifyExecuteResult(processName, result, config);
-        }
-      } finally {
-        // The tab may have been closed while the process was still running.
-        // Posting to a disposed webview throws; only post if the panel is still live.
-        if (isLive(ctx.session)) {
-          postTo<HostToWebview>(panel.webview, { type: 'setExecuting', running: false });
-        }
+      // No run lock: several runs of one process in parallel are wanted (each shows in the "Running" view).
+      const { result, cancelled } = await runCancellableProcess(
+        vscode.l10n.t('"{0}" running …', processName), processName, config,
+        (tag) => executeProcess(processName, execParams, config, tag),
+      );
+      if (cancelled) {
+        vscode.window.showWarningMessage(vscode.l10n.t('Process "{0}" was cancelled.', processName));
+      } else if (result) {
+        await notifyExecuteResult(processName, result, config);
       }
     } catch (err) {
       // The run can be cancelled from OUTSIDE this editor — TM1 Top, another

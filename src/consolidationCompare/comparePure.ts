@@ -1,3 +1,4 @@
+import { normalizeElementName } from '../utils/tm1ElementName';
 // Consolidation compare: effective weight of every leaf under a root, compared
 // against a reference root. Pure — runs in the extension host and is bundled
 // into the webview client.
@@ -381,21 +382,16 @@ function csvRecords(text: string, sep: string): string[][] {
   return recs;
 }
 
-/** TM1 element-name identity: case and spaces do not count. */
-export function nameKey(n: string): string {
-  return n.replace(/\s+/g, '').toLowerCase();
-}
-
 /**
  * Rewrites imported names to the server's spelling. Names the dimension does
  * not know keep the file's spelling and are listed in `unknown` (file order).
  */
 export function matchNames(edges: readonly Edge[], known: Iterable<string>): { edges: Edge[]; unknown: string[] } {
   const byKey = new Map<string, string>();
-  for (const k of known) { byKey.set(nameKey(k), k); }
+  for (const k of known) { byKey.set(normalizeElementName(k), k); }
   const unknown: string[] = [];
   const map = (n: string): string => {
-    const hit = byKey.get(nameKey(n));
+    const hit = byKey.get(normalizeElementName(n));
     if (hit !== undefined) { return hit; }
     if (!unknown.includes(n)) { unknown.push(n); }
     return n;

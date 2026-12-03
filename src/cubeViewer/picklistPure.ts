@@ -32,43 +32,35 @@ export function parsePicklistDefinition(raw: string | undefined | null): Picklis
 
   const prefix = trimmed.substring(0, colon).trim().toLowerCase();
   const restStr = trimmed.substring(colon + 1);
-  const parts = restStr.split(':');
 
   if (prefix === 'static') {
+    const parts = restStr.split(':');
     // At least one value required
     if (parts.length === 1 && parts[0] === '') {
       // `static:` alone → no list
       return null;
     }
+    // A trailing `<StoreAlias=F>` stays: the server reads it as part of the last value.
     return { kind: 'static', values: parts };
   }
 
-  if (prefix === 'dimension') {
-    // `dimension:Dim` (2-segment form) or `dimension:Dim:Hier` (3-segment form)
-    if (parts.length === 2) {
-      const [dimension, hierarchy] = parts;
-      return dimension && hierarchy ? { kind: 'dimension', dimension, hierarchy } : null;
+  if (prefix === 'dimension' || prefix === 'subset') {
+    // Trailing options such as the undocumented `<StoreAlias=F>` are cut off
+    // (case-insensitive, a space before `<` is fine, unknown options are
+    // ignored). TM1 object names cannot contain `<`, so cutting there is safe.
+    // A hierarchy is named with an ESCAPED colon: `dimension:Dim\:Hier`,
+    // `subset:Dim\:Hier:Subset`. The unescaped forms `dimension:Dim:Hier` and
+    // `subset:Dim:Hier:Subset` are no list for the server — every value goes
+    // through — so they are `null` here too. All measured 2026-11-20 on 11.8
+    // and v12, with a foreign value as control.
+    const [dimSeg, ...more] = restStr.split('<')[0].trimEnd().split(/(?<!\\):/);
+    const [dimension, hierarchy, extra] = dimSeg.split('\\:');
+    if (!dimension || hierarchy === '' || extra !== undefined) { return null; }
+    const hier = hierarchy ? { hierarchy } : {};
+    if (prefix === 'dimension') {
+      return more.length === 0 ? { kind: 'dimension', dimension, ...hier } : null;
     }
-    if (parts.length === 1) {
-      const [dimension] = parts;
-      return dimension ? { kind: 'dimension', dimension } : null;
-    }
-    return null;
-  }
-
-  if (prefix === 'subset') {
-    // `subset:Dim:Subset` (3-segment form) or `subset:Dim:Hier:Subset` (4-segment form)
-    if (parts.length === 2) {
-      const [dimension, subset] = parts;
-      return dimension && subset ? { kind: 'subset', dimension, subset } : null;
-    }
-    if (parts.length >= 3) {
-      const [dimension, hierarchy, subset] = parts;
-      return dimension && hierarchy && subset
-        ? { kind: 'subset', dimension, hierarchy, subset }
-        : null;
-    }
-    return null;
+    return more.length === 1 && more[0] ? { kind: 'subset', dimension, ...hier, subset: more[0] } : null;
   }
 
   // Unknown prefix

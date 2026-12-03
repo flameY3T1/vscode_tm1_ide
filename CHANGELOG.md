@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.0.56] — 2026-12-03
+
+### New
+
+- **Process**: runs several times in parallel from its editor; *Cancel* stops exactly the clicked run.
+- **Process**: dragging a process from the tree into the code fills in its parameter defaults.
+- **Dimension Editor**: the row menu copies the element name or its MDX member.
+- Monaco editors in webviews follow the active color theme, including your own token colors.
+
+### Changed
+
+- *Pull all*, the reference index and the rules server lint read far less from the server.
+
+### Fixed
+
+- **Dimension Browser**: *Show all parents* acts on the clicked occurrence and works on TM1 12.
+- **Dimension Browser**: *Show parent* handles sets above one million members.
+- **Cube Viewer**: picklists reload on open and offer the alias values of an aliased subset.
+- **Cube Viewer**: the data area stays reachable with many row dimensions.
+- **MDX**: the function list matches what TM1 accepts; calculated members are no longer reported as unknown.
+- Two profiles on one URL no longer share picklists; the server lint runs only against an unambiguous server.
+- **Dimension Editor**: *Add child element* links an existing element.
+- **Process and Rule Editor**: a jump from a side tab centers the line.
+- Escape closes the format dialog; *Refresh* in the Explorer shows rules written by another client.
+
 ## [1.0.55] — 2026-11-18
 
 ### New

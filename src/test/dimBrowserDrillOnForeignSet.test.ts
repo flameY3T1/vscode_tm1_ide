@@ -44,7 +44,7 @@ describe('Collapsing over a foreign set', () => {
 
   it('expanding first clears away, then drills — otherwise the children stand twice', () => {
     const v = pushIntent(mdxBase(LISTE), { kind: 'expand', member: 'Erg' });
-    expect(storedMdx(v, 'K', 'K')).toBe(`{DRILLDOWNMEMBER(${OHNE_NACHFAHREN}, {FILTER({TM1FILTERBYPATTERN({[K].[K].Members}, "Erg")}, [K].[K].CurrentMember.Name = "Erg")})}`);
+    expect(storedMdx(v, 'K', 'K')).toBe(`{DRILLDOWNMEMBER(${OHNE_NACHFAHREN}, {FILTER({TM1FILTERBYPATTERN({[K].[K].MEMBERS}, "Erg")}, [K].[K].CURRENTMEMBER.Name = "Erg")})}`);
   });
 
   it('also applies to a frozen manual list', () => {
@@ -55,9 +55,9 @@ describe('Collapsing over a foreign set', () => {
 
   it('over a tree walk it stays with DRILL*MEMBER — there it hits EVERY occurrence', () => {
     const zu = pushIntent(initialView('tree'), { kind: 'collapse', member: 'Erg' });
-    expect(storedMdx(zu, 'K', 'K')).toBe('{DRILLUPMEMBER({[K].[K].Members}, {FILTER({TM1FILTERBYPATTERN({[K].[K].Members}, "Erg")}, [K].[K].CurrentMember.Name = "Erg")})}');
+    expect(storedMdx(zu, 'K', 'K')).toBe('{DRILLUPMEMBER({[K].[K].MEMBERS}, {FILTER({TM1FILTERBYPATTERN({[K].[K].MEMBERS}, "Erg")}, [K].[K].CURRENTMEMBER.Name = "Erg")})}');
     const auf = pushIntent(initialView('set'), { kind: 'expand', member: 'Erg' });
-    expect(storedMdx(auf, 'K', 'K')).toBe('{DRILLDOWNMEMBER({TM1SUBSETALL([K].[K])}, {FILTER({TM1FILTERBYPATTERN({[K].[K].Members}, "Erg")}, [K].[K].CurrentMember.Name = "Erg")})}');
+    expect(storedMdx(auf, 'K', 'K')).toBe('{DRILLDOWNMEMBER({TM1SUBSETALL([K].[K])}, {FILTER({TM1FILTERBYPATTERN({[K].[K].MEMBERS}, "Erg")}, [K].[K].CURRENTMEMBER.Name = "Erg")})}');
   });
 
   it('the roots base also stays with drilling — live 42 → 52 → 42', () => {

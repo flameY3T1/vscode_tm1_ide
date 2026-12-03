@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { normalizeElementName } from '../../utils/tm1ElementName';
 import {
   applyChanges, buildModel, classify, compare, netOps, rootsUsing, wouldCycle,
-  subtreeCsv, changesCsv, growableModel, sameEdges, probe, CycleError, parseEdgeText, matchNames, nameKey, draftFromImport, ALL_LEAVES, allLeavesModel, bulkFix, suggestParent, groupByRefParent, csvLine, type Edge,
+  subtreeCsv, changesCsv, growableModel, sameEdges, probe, CycleError, parseEdgeText, matchNames, draftFromImport, ALL_LEAVES, allLeavesModel, bulkFix, suggestParent, groupByRefParent, csvLine, type Edge,
 } from '../../consolidationCompare/comparePure';
 
 const E = (rows: Array<[string, string, number]>): Edge[] =>
@@ -242,7 +243,7 @@ describe('import', () => {
   });
 
   it('matches names like TM1 does and lists the unknown ones', () => {
-    expect(nameKey('GES DE 01')).toBe(nameKey('ges de01'));
+    expect(normalizeElementName('GES DE 01')).toBe(normalizeElementName('ges de01'));
     const r = matchNames(E([['konzern legal', 'ges_de01', 1], ['Konzern Legal', 'NEU', 1]]), ['KonzernLegal', 'GES_DE01']);
     expect(r.edges).toEqual(E([['KonzernLegal', 'GES_DE01', 1], ['KonzernLegal', 'NEU', 1]]));
     expect(r.unknown).toEqual(['NEU']);

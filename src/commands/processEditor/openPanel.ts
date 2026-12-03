@@ -1,5 +1,6 @@
 import { setPanelIcon } from '../../webviews/panelIcons';
 import { muteWebviewOnDispose } from '../../webviews/webviewPanelHost';
+import { answerThemeTokens } from '../../webviews/themeTokenColors';
 import * as vscode from 'vscode';
 import { errMsg } from '../../utils/errMsg';
 import type { ProcessParameter, Tm1Config } from '../../tm1Rest/transport/types';
@@ -193,6 +194,7 @@ export async function attachProcessPanel(
   // the intermittent empty editor). handleMessage is lazy-imported per message to
   // keep the attach synchronous and avoid a module cycle.
   msgSub = panel.webview.onDidReceiveMessage(async (msg: WebviewToHost) => {
+    if (answerThemeTokens(panel.webview, msg)) { return; }
     if (onMessage && await onMessage(msg)) { return; }
     const { handleMessage } = await import('./messaging');
     await handleMessage(session, msg, async (newName) => {

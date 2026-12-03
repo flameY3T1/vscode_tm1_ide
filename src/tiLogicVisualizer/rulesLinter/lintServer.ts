@@ -28,6 +28,56 @@ export {};
  */
 export const RULES_LINT_FETCH_CONCURRENCY = 4;
 
+/**
+ * How long server data read for the lint stays reused. The lint runs after every
+ * typing pause (300 ms in `.rux`, 1.2 s in the rule editor) and used to reload
+ * every element of every dimension the rules name each time — several MB per
+ * pause at 100k elements. Short on purpose: an element added meanwhile shows as
+ * "not found" for at most this long.
+ */
+const SERVER_DATA_TTL_MS = 30_000;
+type Loaded<T> = T | 'not-found' | undefined;
+const serverData = new Map<string, { at: number; value: Promise<Loaded<unknown>> }>();
+
+/**
+ * GET `path` and parse it; 404 = 'not-found', any other failure = undefined (not
+ * kept, so the next lint asks again). With a `scope` (`cacheScope(cfg)`) the
+ * parsed answer is reused for {@link SERVER_DATA_TTL_MS}.
+ */
+function load<T>(api: ApiRequestFn, scope: string | undefined, path: string,
+  parse: (res: { statusCode: number; body: string }) => T): Promise<Loaded<T>> {
+  const fetchIt = async (): Promise<Loaded<T>> => {
+    try {
+      const res = await api('GET', path);
+      if (res.statusCode === 404) { return 'not-found'; }
+      return isOk(res) ? parse(res) : undefined;
+    } catch { return undefined; /* network error — skip */ }
+  };
+  if (scope === undefined) { return fetchIt(); }
+  const now = Date.now();
+  for (const [k, e] of serverData) { if (now - e.at > SERVER_DATA_TTL_MS) { serverData.delete(k); } }
+  const key = `${scope}\u0000${path}`;
+  const hit = serverData.get(key);
+  if (hit) { return hit.value as Promise<Loaded<T>>; }
+  const value = fetchIt();
+  serverData.set(key, { at: now, value });
+  // Only our own entry: a slow failure must not drop a newer request's entry.
+  void value.then(v => { if (v === undefined && serverData.get(key)?.value === value) { serverData.delete(key); } });
+  return value;
+}
+
+/** Element names plus alias values, normalized the way TM1 compares them. */
+function elementNameSet(res: { statusCode: number; body: string }): Set<string> {
+  const names = new Set<string>();
+  for (const e of parseODataValueBody<{ Name: string; Attributes?: unknown }>(res)) {
+    names.add(normalizeElementName(String(e.Name)));
+    for (const alias of attributeStringValues(e.Attributes)) {
+      names.add(normalizeElementName(alias));
+    }
+  }
+  return names;
+}
+
 interface LineServerData {
   lineIndex: number;
   dbCalls: DbCall[];
@@ -37,6 +87,8 @@ interface LineServerData {
 export async function lintRulesServer(
   text: string,
   api: ApiRequestFn,
+  /** `cacheScope(cfg)` of the connection — enables reuse of server data across lint runs. */
+  scope?: string,
 ): Promise<RulesLintDiagnose[]> {
   const ast = parseRules(text);
   const diags: RulesLintDiagnose[] = [];
@@ -90,15 +142,9 @@ export async function lintRulesServer(
 
   const cubeDimDetails = new Map<string, string[] | 'not-found'>();
   await mapLimit([...cubeOriginal.entries()], RULES_LINT_FETCH_CONCURRENCY, async ([lc, orig]) => {
-    try {
-      const res = await api('GET', `Cubes('${encodeODataKey(orig)}')/Dimensions?$select=Name`);
-      if (res.statusCode === 404) {
-        cubeDimDetails.set(lc, 'not-found');
-      } else if (isOk(res)) {
-        const dims = parseODataValueBody<{ Name: string }>(res).map((d) => String(d.Name));
-        cubeDimDetails.set(lc, dims);
-      }
-    } catch { /* network error — skip */ }
+    const dims = await load(api, scope, `Cubes('${encodeODataKey(orig)}')/Dimensions?$select=Name`,
+      (res) => parseODataValueBody<{ Name: string }>(res).map((d) => String(d.Name)));
+    if (dims !== undefined) { cubeDimDetails.set(lc, dims); }
   });
 
   for (const { dbCalls } of lineData) {
@@ -122,26 +168,12 @@ export async function lintRulesServer(
 
   const dimElements = new Map<string, Set<string> | 'not-found'>();
   await mapLimit([...dimOriginal.entries()], RULES_LINT_FETCH_CONCURRENCY, async ([lc, orig]) => {
-    try {
-      const enc = encodeODataKey(orig);
-      const res = await api('GET',
-        `Dimensions('${enc}')/Hierarchies('${enc}')/Elements?$select=Name,Attributes`,
-      );
-      if (res.statusCode === 404) {
-        dimElements.set(lc, 'not-found');
-      } else if (isOk(res)) {
-        // Match TM1 semantics: names are case- and whitespace-insensitive, and
-        // alias (string-attribute) values are valid element references too.
-        const names = new Set<string>();
-        for (const e of parseODataValueBody<{ Name: string; Attributes?: unknown }>(res)) {
-          names.add(normalizeElementName(String(e.Name)));
-          for (const alias of attributeStringValues(e.Attributes)) {
-            names.add(normalizeElementName(alias));
-          }
-        }
-        dimElements.set(lc, names);
-      }
-    } catch { /* network error — skip */ }
+    const enc = encodeODataKey(orig);
+    // Match TM1 semantics: names are case- and whitespace-insensitive, and
+    // alias (string-attribute) values are valid element references too.
+    const names = await load(api, scope,
+      `Dimensions('${enc}')/Hierarchies('${enc}')/Elements?$select=Name,Attributes`, elementNameSet);
+    if (names !== undefined) { dimElements.set(lc, names); }
   });
 
   // Explicit hierarchies from 'Dim':'Hier':'Elem': hierarchy list per dim +
@@ -154,18 +186,9 @@ export async function lintRulesServer(
   await mapLimit([...hierOriginal.keys()], RULES_LINT_FETCH_CONCURRENCY, async (dimLc) => {
     const dimOrig = dimOriginal.get(dimLc);
     if (dimOrig === undefined) { return; }
-    try {
-      const res = await api('GET', `Dimensions('${encodeODataKey(dimOrig)}')/Hierarchies?$select=Name`);
-      if (res.statusCode === 404) {
-        dimHierNames.set(dimLc, 'not-found');
-      } else if (isOk(res)) {
-        const set = new Set<string>();
-        for (const h of parseODataValueBody<{ Name: string }>(res)) {
-          set.add(String(h.Name).toLowerCase());
-        }
-        dimHierNames.set(dimLc, set);
-      }
-    } catch { /* network error — skip */ }
+    const hiers = await load(api, scope, `Dimensions('${encodeODataKey(dimOrig)}')/Hierarchies?$select=Name`,
+      (res) => new Set(parseODataValueBody<{ Name: string }>(res).map((h) => String(h.Name).toLowerCase())));
+    if (hiers !== undefined) { dimHierNames.set(dimLc, hiers); }
   });
 
   const hierTargets: Array<{ dimLc: string; dimOrig: string; hierLc: string; hierOrig: string }> = [];
@@ -179,21 +202,11 @@ export async function lintRulesServer(
   }
 
   await mapLimit(hierTargets, RULES_LINT_FETCH_CONCURRENCY, async ({ dimLc, dimOrig, hierLc, hierOrig }) => {
-    try {
-      const res = await api('GET',
-        `Dimensions('${encodeODataKey(dimOrig)}')/Hierarchies('${encodeODataKey(hierOrig)}')/Elements?$select=Name,Attributes`,
-      );
-      if (isOk(res)) {
-        const names = new Set<string>();
-        for (const e of parseODataValueBody<{ Name: string; Attributes?: unknown }>(res)) {
-          names.add(normalizeElementName(String(e.Name)));
-          for (const alias of attributeStringValues(e.Attributes)) {
-            names.add(normalizeElementName(alias));
-          }
-        }
-        hierElements.set(`${dimLc}\\u0000${hierLc}`, names);
-      }
-    } catch { /* network error — skip */ }
+    const names = await load(api, scope,
+      `Dimensions('${encodeODataKey(dimOrig)}')/Hierarchies('${encodeODataKey(hierOrig)}')/Elements?$select=Name,Attributes`,
+      elementNameSet);
+    // A 404 here left no entry before either; the checks below only use a Set.
+    if (names instanceof Set) { hierElements.set(`${dimLc}\\u0000${hierLc}`, names); }
   });
 
   for (const { lineIndex, dbCalls, bracketRefs } of lineData) {

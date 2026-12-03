@@ -24,7 +24,7 @@ import { errMsg } from '../utils/errMsg';
 import { escapeHtml } from '../utils/escapeHtml';
 import { getMdxContext, pickMembers } from '../mdx/mdxContext';
 import { escapeMdx } from '../utils/odataKey';
-import { MDX_KEYWORDS, ALL_FUNCTIONS, MEMBER_PROPERTIES } from '../mdx/mdxFunctions';
+import { MDX_KEYWORDS, ALL_FUNCTIONS, MEMBER_PROPERTIES, functionDetail } from '../mdx/mdxFunctions';
 import { getCubes, getCubeDims, getElementNames } from '../mdx/mdxSchemaCache';
 import { formatMdx } from '../mdx/formatMdxPure';
 import { parseBodySafe } from '../tm1Rest/parseRest';
@@ -231,7 +231,7 @@ async function runTiCell(serverId: string, source: string, token: vscode.Cancell
     vscode.l10n.t('TM1 Notebook'),
     TI_PROC_NAME,
     cfg,
-    () => runTransientProcess(cfg, { name: TI_PROC_NAME, prolog: terminateTiSnippet(source) }),
+    (tag) => runTransientProcess(cfg, { name: TI_PROC_NAME, prolog: terminateTiSnippet(source) }, 0, tag),
     // The cell's Stop button must reach the server thread: aborting the client
     // wait alone leaves the TI running on TM1 (same rule as the Running view).
     { includeTransient: true, token },
@@ -355,6 +355,7 @@ function functionItems(): vscode.CompletionItem[] {
   return ALL_FUNCTIONS.map(f => {
     const item = new vscode.CompletionItem(f.name, vscode.CompletionItemKind.Function);
     item.insertText = new vscode.SnippetString(f.snippet);
+    if (f.only) { item.detail = functionDetail(f); }
     return item;
   });
 }

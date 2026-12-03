@@ -1,7 +1,9 @@
 import type { Tm1Config } from '../tm1Rest/transport/types';
+import { newRunContext, runContextHeaders } from '../tm1Rest/transport/auth';
 import { findExecutionThreadId, findExecutionJobId, cancelThread, cancelJob } from '../tm1Rest/threadApi';
 import { errMsg } from '../utils/errMsg';
-import { startRun, finishRun, cancelRun } from './runRegistry';
+import { startRun, finishRun, cancelRun, isRunActive } from './runRegistry';
+import type { ExecutionTag } from '../tm1Rest/executionTag';
 
 /** Structural twin of `vscode.CancellationToken` — keeps the vscode import out of this module. */
 export interface CancelSignal {
@@ -16,8 +18,10 @@ export interface CancelSignal {
  * IMPORTANT: aborting the HTTP request alone does NOT stop a long-running TM1
  * operation — the thread keeps executing on the server. Real cancellation means
  * killing the server-side thread. On user-cancel this looks up the running
- * thread (matched by the Function field, e.g. `Chores('X')/tm1.Execute`) and
- * issues `POST Threads(<id>)/tm1.CancelOperation`.
+ * thread (v12: Job) and kills it — `POST Threads(<id>)/tm1.CancelOperation`,
+ * v12 `Jobs('<id>')/tm1.Cancel`. A process run is found by its own tag (v11 thread
+ * context, v12 async request id, see `ExecutionTag`), everything else by name
+ * (the Function field, e.g. `Chores('X')/tm1.Execute`).
  *
  * `op` (the still-pending execute call) typically rejects/returns once the
  * thread is cancelled. Returns the op result plus whether cancellation was
@@ -31,7 +35,8 @@ export async function runCancellableExecution<T>(
   objectKind: 'Processes' | 'Chores',
   objectName: string,
   cfg: Tm1Config,
-  op: () => Promise<T>,
+  /** `tag` makes this one run findable on the server; a process `op` MUST pass it to its execute call. */
+  op: (tag: ExecutionTag) => Promise<T>,
   /** `includeTransient`: set when `op` may run its TI inline (no named object) —
    *  see `findExecutionThreadId`. `token`: a second stop button next to the
    *  "Running" view, e.g. a notebook cell's own Stop — it cancels the run the
@@ -39,6 +44,13 @@ export async function runCancellableExecution<T>(
   opts?: { includeTransient?: boolean; token?: CancelSignal },
 ): Promise<{ result?: T; cancelled: boolean }> {
   let cancelIssued = false;
+  // How this run is found among parallel runs of the same process (see `ExecutionTag`):
+  // v11 by its own thread context, v12 by the request id its async start reports.
+  // Chores are left out: how a chore's thread or job carries either is not measured.
+  const tagging: 'none' | 'context' | 'async' = objectKind === 'Chores' ? 'none'
+    : cfg?.version === 'v12' ? 'async' : 'context';
+  const context = tagging === 'context' ? newRunContext() : undefined;
+  let requestId: string | undefined;
   /**
    * `op` RESOLVED — our run is over, so a cancel still in flight must not fire
    * any more. The lookup takes up to ~15 s (expand + plain fallback +
@@ -48,22 +60,27 @@ export async function runCancellableExecution<T>(
    * Only set on resolve: a REJECTION still needs the cancel's verdict below.
    */
   let finished = false;
+  /** v12 process: cancel clicked before TM1 named the job — fired from `onJob`. */
+  let cancelWanted = false;
 
   /** Never rejects — a failed lookup/cancel just leaves `cancelIssued` false. */
   const issueCancel = async (): Promise<void> => {
     try {
       if (finished) { return; }
+      // A name lookup could hit a twin hidden from the registry ("forget"), so a
+      // tagged run waits for its own id. A synchronous answer never gets one: no cancel.
+      if (tagging === 'async' && requestId === undefined) { cancelWanted = true; return; }
       // TM1 does NOT serialize requests within a session, so the lookup/cancel
       // gets through while the execute is still running on the same session.
       if (cfg?.version === 'v12') {
         // v12 has no /Threads — running work is a Job (GUID key), cancelled
         // with tm1.Cancel. Live-verified: the pending execute then fails fast.
-        const jobId = await findExecutionJobId(objectKind, objectName, cfg, opts);
+        const jobId = await findExecutionJobId(objectKind, objectName, cfg, { includeTransient: opts?.includeTransient, requestId });
         if (jobId === undefined || finished) { return; }
         try { await cancelJob(cfg, jobId); cancelIssued = true; } catch { /* best-effort — job may have finished */ }
         return;
       }
-      const id = await findExecutionThreadId(objectKind, objectName, cfg, opts);
+      const id = await findExecutionThreadId(objectKind, objectName, cfg, { includeTransient: opts?.includeTransient, context });
       if (id === undefined || finished) { return; }
       try { await cancelThread(cfg, id); cancelIssued = true; } catch { /* best-effort — thread may have finished */ }
     } catch { /* lookup blew up — no cancel was issued, that is all we need to know */ }
@@ -79,8 +96,13 @@ export async function runCancellableExecution<T>(
     objectName,
     kind: objectKind,
     serverUrl: cfg?.serverUrl,
+    // Every process run is tagged (v11 context, v12 waits for its request id), so twins never block its cancel.
+    ownThread: tagging !== 'none',
     cancel: () => { cancelAttempt = issueCancel(); },
   });
+  const tag: ExecutionTag = tagging === 'none' ? {}
+    : context !== undefined ? { headers: runContextHeaders(context) }
+    : { async: { onJob: (id) => { requestId = id; if (cancelWanted) { cancelAttempt = issueCancel(); } }, isLive: () => isRunActive(runId) } };
   const tokenSub = opts?.token?.onCancellationRequested(() => cancelRun(runId));
   if (opts?.token?.isCancellationRequested) { cancelRun(runId); }
   try {
@@ -88,7 +110,7 @@ export async function runCancellableExecution<T>(
     // `500 TM1UserException: Cancel`, v12 `500 Der Vorgang wurde abgebrochen`.
     // That can also result from an external administrator's cancel, so swallow it and
     // let the caller show its "was cancelled" message instead of an error.
-    const result = await op().then(
+    const result = await op(tag).then(
       (value) => { finished = true; return value; },
       async (err) => {
         // The op can reject while the lookup/cancel roundtrip is still in flight;
@@ -124,7 +146,7 @@ export function runCancellableProcess<T>(
   title: string,
   processName: string,
   cfg: Tm1Config,
-  op: () => Promise<T>,
+  op: (tag: ExecutionTag) => Promise<T>,
   opts?: { includeTransient?: boolean; token?: CancelSignal },
 ): Promise<{ result?: T; cancelled: boolean }> {
   return runCancellableExecution(title, 'Processes', processName, cfg, op, opts);

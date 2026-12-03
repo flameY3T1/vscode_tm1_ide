@@ -16,6 +16,7 @@ import { messageLogLanguageHint } from './messageLogLanguageHint';
 import type { HostToWebview, MlsBootstrap, WebviewToHost } from '../webviewClient/messageLogStartup/protocol';
 import { registerServerDisposer } from '../serverState/serverDisposeRegistry';
 import { postTo } from '../webviews/typedPost';
+import { toOdataInstant } from './transactionLogPure';
 
 const host = new WebviewPanelHost<WebviewToHost>('tm1MessageLogStartup', 'ServerStartupAnalysis');
 
@@ -272,8 +273,8 @@ export async function showMessageLogStartupCommand(
     if (Number.isNaN(readyMs)) { return; }
     const ref = lastList.find(s => s.readyTs === readyTs);
     const span = (ref?.elapsedSec ?? 0) + WINDOW_MARGIN_SEC;
-    const from = new Date(readyMs - span * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
-    const to = new Date(readyMs + 2000).toISOString().replace(/\.\d+Z$/, 'Z');
+    const from = toOdataInstant(new Date(readyMs - span * 1000));
+    const to = toOdataInstant(new Date(readyMs + 2000));
     const rows = await fetchMessageLogSlice(serverCfg, {
       top: WINDOW_MAX_ROWS,
       filter: `TimeStamp ge ${from} and TimeStamp le ${to}`,

@@ -598,6 +598,7 @@
   "Discard all unsaved changes?": "Abandonner toutes les modifications non enregistrées ?",
   "Discard entry": "Abandonner l'entrée",
   "Discard the entry for \"{0}\"?": "Abandonner l'entrée « {0} » ?",
+  "\"{0}\" runs more than once on this server, and TM1 cannot tell the runs apart. Cancel the right one under \"Show Server Activity (Threads / Jobs)\".": "« {0} » s'exécute plusieurs fois sur ce serveur, et TM1 ne peut pas distinguer les exécutions. Annulez la bonne dans « Afficher l'activité du serveur (threads / travaux) ».",
   "Disconnected — click to connect": "Déconnecté — cliquez pour vous connecter",
   "Disconnected — right-click → Connect": "Déconnecté — clic droit → Connecter",
   "Discover databases…": "Découvrir les bases de données…",
@@ -3407,5 +3408,8 @@
   "{0} more rows not shown. Raise tm1.tests.maxDiffRows to keep more.": "{0} lignes supplémentaires non affichées. Augmentez tm1.tests.maxDiffRows pour en conserver davantage.",
   "The server answered OK but did not store \"{0}\". This server does not accept a change to this parameter.": "Le serveur a répondu OK, mais n'a pas enregistré « {0} ». Ce serveur n'accepte aucune modification de ce paramètre.",
   "No chore named \"{0}\" on this server.": "Aucune tâche (chore) nommée « {0} » sur ce serveur.",
-  "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.": "Aucune tâche (chore) nommée « {0} » sur ce serveur. Un processus de ce nom existe, mais StartupChores n'accepte que des tâches."
+  "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.": "Aucune tâche (chore) nommée « {0} » sur ce serveur. Un processus de ce nom existe, mais StartupChores n'accepte que des tâches.",
+  "Server checks for this file run against \"{0}\".": "Les vérifications serveur de ce fichier s'exécutent sur « {0} ».",
+  "No server": "Aucun serveur",
+  "Server checks are off for this file: it lies in no git folder of a connected server, and more than one server is connected.": "Les vérifications serveur sont désactivées pour ce fichier : il ne se trouve dans aucun dossier git d'un serveur connecté, et plusieurs serveurs sont connectés."
 }

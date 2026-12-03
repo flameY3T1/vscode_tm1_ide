@@ -96,11 +96,7 @@ export function initToolbar(): void {
     if (b && b.offsetParent !== null) { (b as HTMLElement).click(); }
   });
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.F5, () => {
-    // Ctrl+F5: run without debugging (like VS Code). Skip while a run is in
-    // flight — `body.executing` only sets `pointer-events:none` on the button
-    // (not display:none), so a synthetic .click() would bypass it and double-run
-    // the TI process on the live server.
-    if (document.body.classList.contains('executing')) { return; }
+    // Ctrl+F5: run without debugging (like VS Code). Parallel runs are allowed.
     const b = document.getElementById('btn-execute');
     if (b && b.offsetParent !== null) { (b as HTMLElement).click(); }
   });

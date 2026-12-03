@@ -47,5 +47,5 @@ export function escapeMdxString(s: string): string {
  */
 export function memberOccurrencesMdx(hierRef: string, name: string): string {
   const s = `"${escapeMdxString(name)}"`;
-  return `{FILTER({TM1FILTERBYPATTERN({${hierRef}.Members}, ${s})}, ${hierRef}.CurrentMember.Name = ${s})}`;
+  return `{FILTER({TM1FILTERBYPATTERN({${hierRef}.MEMBERS}, ${s})}, ${hierRef}.CURRENTMEMBER.Name = ${s})}`;
 }

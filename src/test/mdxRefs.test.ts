@@ -13,6 +13,12 @@ describe('extractCalculatedMemberNames', () => {
     expect(Array.from(set).sort()).toEqual(['A', 'B']);
   });
 
+  it('decodes `]]` in the name and does not check the member against the server', () => {
+    const src = 'WITH MEMBER [D].[D].[A]]B] AS 1 SELECT {[D].[D].[A]]B]} ON 0 FROM [C]';
+    expect(Array.from(extractCalculatedMemberNames(src))).toEqual(['A]B']);
+    expect(extractElementRefs(src)).toEqual([]);
+  });
+
   it('no WITH MEMBER → empty set', () => {
     expect(extractCalculatedMemberNames('SELECT {} ON 0 FROM [C]').size).toBe(0);
   });
@@ -133,5 +139,18 @@ describe('extractElementRefs', () => {
   it('alternate hierarchy is reported, not swallowed', () => {
     const refs = extractElementRefs('[Region].[Vertrieb].[Nord]');
     expect(refs).toEqual([{ dim: 'Region', hier: 'Vertrieb', element: 'Nord', offset: 0, length: 26 }]);
+  });
+});
+
+// False squiggles under correct MDX (2026-11-21).
+describe('extractElementRefs — forms the servers accept', () => {
+  it('knows a calculated member defined in the three-part form', () => {
+    const mdx = 'WITH MEMBER [A].[A].[zzp] AS 1 SELECT {[A].[A].[zzp]} ON 0 FROM [c]';
+    expect(Array.from(extractCalculatedMemberNames(mdx))).toEqual(['zzp']);
+    expect(extractElementRefs(mdx)).toEqual([]);
+  });
+
+  it('does not read the hierarchy of a key reference as an element', () => {
+    expect(extractElementRefs('SELECT {[A].[A].&[x]} ON 0 FROM [c]')).toEqual([]);
   });
 });

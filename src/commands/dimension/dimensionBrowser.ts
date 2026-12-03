@@ -183,10 +183,8 @@ export async function openDimensionBrowser(dimName: string | undefined, config: 
     post(panel, m);
   };
 
-  // Messages can still be delivered after the panel is gone (queued in the
-  // iframe, or a round trip that outlived a disconnect). Every branch below ends
-  // in `postMessage`, which throws on a disposed webview — so drop them here.
-  // This replaces the explicit `msgSub.dispose()` the hand-rolled lifecycle did.
+  // The host drops messages after close; this flag only guards the error hook,
+  // which can fire when a handler fails after the panel closed.
   let panelDisposed = false;
 
   const panel = _host.open({
@@ -198,10 +196,10 @@ export async function openDimensionBrowser(dimName: string | undefined, config: 
     // previously this was hardcoded to `One`, which always forced the
     // browser into the main window.
     viewColumn: options?.viewColumn,
-    html: getHtml,
+    html: (webview, extensionUri) => getHtml(webview, extensionUri, config.version === 'v12'),
     onDispose: () => { panelDisposed = true; if (panel) { releaseMemberSet(panel, config); } },
     onMessage: async (msg, p) => {
-      if (panelDisposed || !msg?.type) { return; }
+      if (!msg?.type) { return; }
       if (msg.type === 'webviewReady') {
         if (webviewReady) {
           // Reloaded iframe: everything the first handshake delivered is gone.

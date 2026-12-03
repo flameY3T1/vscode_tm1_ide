@@ -33,13 +33,13 @@ describe('keep and remove as layers', () => {
     // the second `x` row disappear as well (measured live, spec).
     const v = pushIntent(initialView('tree'), { kind: 'remove', names: ['b'] });
     expect(storedMdx(v, 'aa', 'aa'))
-      .toBe('{EXCEPT({[aa].[aa].Members}, {[aa].[aa].[b]}, ALL)}');
+      .toBe('{EXCEPT({[aa].[aa].MEMBERS}, {[aa].[aa].[b]}, ALL)}');
   });
 
   it('keep becomes INTERSECT with ALL', () => {
     const v = pushIntent(initialView('tree'), { kind: 'keep', names: ['a', 'b'] });
     expect(storedMdx(v, 'aa', 'aa'))
-      .toBe('{INTERSECT({[aa].[aa].Members}, {[aa].[aa].[a],[aa].[aa].[b]}, ALL)}');
+      .toBe('{INTERSECT({[aa].[aa].MEMBERS}, {[aa].[aa].[a],[aa].[aa].[b]}, ALL)}');
   });
 
   it('square brackets in the name are doubled', () => {
@@ -52,7 +52,7 @@ describe('keep and remove as layers', () => {
     v = pushIntent(v, { kind: 'remove', names: ['b'] });
     v = pushIntent(v, { kind: 'keep', names: ['a'] });
     expect(storedMdx(v, 'aa', 'aa'))
-      .toBe('{INTERSECT({EXCEPT({[aa].[aa].Members}, {[aa].[aa].[b]}, ALL)}, {[aa].[aa].[a]}, ALL)}');
+      .toBe('{INTERSECT({EXCEPT({[aa].[aa].MEMBERS}, {[aa].[aa].[b]}, ALL)}, {[aa].[aa].[a]}, ALL)}');
   });
 
   it('neither reorders — indentation stays allowed', () => {

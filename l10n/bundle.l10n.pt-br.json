@@ -598,6 +598,7 @@
   "Discard all unsaved changes?": "Descartar todas as alterações não salvas?",
   "Discard entry": "Descartar a entrada",
   "Discard the entry for \"{0}\"?": "Descartar a entrada «{0}»?",
+  "\"{0}\" runs more than once on this server, and TM1 cannot tell the runs apart. Cancel the right one under \"Show Server Activity (Threads / Jobs)\".": "«{0}» está em execução mais de uma vez neste servidor, e o TM1 não consegue distinguir as execuções. Cancele a correta em «Mostrar atividade do servidor (threads / trabalhos)».",
   "Disconnected — click to connect": "Desconectado — clique para conectar",
   "Disconnected — right-click → Connect": "Desconectado — clique com o botão direito → Conectar",
   "Discover databases…": "Descobrir bancos de dados…",
@@ -3407,5 +3408,8 @@
   "{0} more rows not shown. Raise tm1.tests.maxDiffRows to keep more.": "{0} linhas a mais não exibidas. Aumente tm1.tests.maxDiffRows para manter mais.",
   "The server answered OK but did not store \"{0}\". This server does not accept a change to this parameter.": "O servidor respondeu OK, mas não salvou \"{0}\". Este servidor não aceita alterações neste parâmetro.",
   "No chore named \"{0}\" on this server.": "Não há nenhum chore chamado \"{0}\" neste servidor.",
-  "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.": "Não há nenhum chore chamado \"{0}\" neste servidor. Existe um processo com esse nome, mas StartupChores aceita apenas chores."
+  "No chore named \"{0}\" on this server. A process of that name exists, but StartupChores takes chores only.": "Não há nenhum chore chamado \"{0}\" neste servidor. Existe um processo com esse nome, mas StartupChores aceita apenas chores.",
+  "Server checks for this file run against \"{0}\".": "As verificações de servidor deste arquivo são executadas em \"{0}\".",
+  "No server": "Sem servidor",
+  "Server checks are off for this file: it lies in no git folder of a connected server, and more than one server is connected.": "As verificações de servidor estão desativadas para este arquivo: ele não está em nenhuma pasta git de um servidor conectado, e há mais de um servidor conectado."
 }

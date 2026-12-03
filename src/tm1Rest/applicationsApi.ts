@@ -1,7 +1,7 @@
 import { apiRequest, apiRequestBinary } from './client';
 import type { Tm1Config } from './transport/types';
 import { parseBody, parseEnvelopeBody } from './parseRest';
-import { escapeODataKey } from '../utils/odataKey';
+import { encodeODataKey } from '../utils/odataKey';
 import { isOk, Tm1HttpError } from './httpError';
 
 // TM1 11.8 (live-verified 2026-07-01): Contents('Applications') is a recursive
@@ -28,8 +28,6 @@ export interface AppEntry {
   target?: AppTarget;
 }
 
-function q(s: string): string { return escapeODataKey(s); }
-
 /** OData path for a folder's child collection (folders addressed via public Contents). */
 export function appContentsPath(
   folderPath: string[],
@@ -37,9 +35,9 @@ export function appContentsPath(
   key?: string,
 ): string {
   let p = "Contents('Applications')";
-  for (const seg of folderPath) { p += `/Contents('${encodeURIComponent(q(seg))}')`; }
+  for (const seg of folderPath) { p += `/Contents('${encodeODataKey(seg)}')`; }
   p += `/${container}`;
-  if (key !== undefined) { p += `('${encodeURIComponent(q(key))}')`; }
+  if (key !== undefined) { p += `('${encodeODataKey(key)}')`; }
   return p;
 }
 
@@ -351,7 +349,7 @@ export interface MoveOpts {
 /** OData reference to a folder Entry, used for `Target@odata.bind`. `[]` = root. */
 function appFolderRef(folderPath: string[]): string {
   let p = "Contents('Applications')";
-  for (const seg of folderPath) { p += `/Contents('${encodeURIComponent(q(seg))}')`; }
+  for (const seg of folderPath) { p += `/Contents('${encodeODataKey(seg)}')`; }
   return p;
 }
 

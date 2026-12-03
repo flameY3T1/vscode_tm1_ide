@@ -71,7 +71,7 @@ describe('context menu in the new loading path', () => {
     expect(applyCtxAction('only-this', 'd')).toBe(true);
     expect(letzteMdx()).toContain('{[aa].[aa].[d]}');
     expect(letzteMdx()).not.toContain('INTERSECT');
-    expect(letzteMdx()).not.toContain('Members');
+    expect(letzteMdx()).not.toContain('MEMBERS');
   });
 
   it('takes the marking if there is one', () => {
@@ -92,7 +92,7 @@ describe('context menu in the new loading path', () => {
     expect(letzteMdx()).toContain('EXCEPT');
     applyCtxAction('clear-all', 'd');
     expect(letzteMdx()).not.toContain('EXCEPT');
-    expect(letzteMdx()).toContain('[aa].[aa].Members');
+    expect(letzteMdx()).toContain('[aa].[aa].MEMBERS');
   });
 
   it('"Keep" is the same act as "only these" — so the same shape', () => {
@@ -102,12 +102,12 @@ describe('context menu in the new loading path', () => {
     const mdx = letzteMdx();
     expect(mdx).toContain('{[aa].[aa].[a],[aa].[aa].[b]}');
     expect(mdx).not.toContain('INTERSECT');
-    expect(mdx).not.toContain('Members');
+    expect(mdx).not.toContain('MEMBERS');
   });
 
   it('"collapse all" switches to the root base', () => {
     applyCtxAction('collapse-all', 'd');
-    expect(letzteMdx()).toContain('Parent.Name = ""');
+    expect(letzteMdx()).toContain('PARENT.Name = ""');
   });
 
   it('"Copy names" does not belong to the new path — it lets it through', () => {

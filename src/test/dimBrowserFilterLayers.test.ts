@@ -41,7 +41,7 @@ describe('the stack', () => {
     // directly around the base, the DRILLUPMEMBER is gone without a trace — no
     // recomputation of the filter over an intermediate set that never existed.
     expect(storedMdx(aufgeklappt, D, H)).toBe(
-      '{FILTER({[aa].[aa].Members}, [aa].[aa].CurrentMember.Properties("ELEMENT_TYPE") = "3")}',
+      '{FILTER({[aa].[aa].MEMBERS}, [aa].[aa].CURRENTMEMBER.PROPERTIES("ELEMENT_TYPE") = "3")}',
     );
   });
 });
@@ -74,41 +74,41 @@ describe('orderIsReplaced', () => {
 describe('storedMdx nests in stack order', () => {
   it('wraps the filter around the base', () => {
     const v = pushIntent(initialView('tree'), { kind: 'filter', layer: { kind: 'pattern', pattern: '*x*' } });
-    expect(storedMdx(v, D, H)).toBe('{TM1FILTERBYPATTERN({[aa].[aa].Members}, "*x*")}');
+    expect(storedMdx(v, D, H)).toBe('{TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "*x*")}');
   });
 
   it('wraps filter and collapse in the order in which they were chosen', () => {
     let v = pushIntent(initialView('tree'), { kind: 'filter', layer: { kind: 'pattern', pattern: '*x*' } });
     v = pushIntent(v, { kind: 'collapse', member: 'xxx' });
     expect(storedMdx(v, D, H)).toBe(
-      '{DRILLUPMEMBER({TM1FILTERBYPATTERN({[aa].[aa].Members}, "*x*")}, {FILTER({TM1FILTERBYPATTERN({[aa].[aa].Members}, "xxx")}, [aa].[aa].CurrentMember.Name = "xxx")})}',
+      '{DRILLUPMEMBER({TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "*x*")}, {FILTER({TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "xxx")}, [aa].[aa].CURRENTMEMBER.Name = "xxx")})}',
     );
   });
 
   it('sets a type filter as FILTER over ELEMENT_TYPE', () => {
     const v = pushIntent(initialView('tree'), { kind: 'filter', layer: { kind: 'type', types: ['C'] } });
     expect(storedMdx(v, D, H)).toBe(
-      '{FILTER({[aa].[aa].Members}, [aa].[aa].CurrentMember.Properties("ELEMENT_TYPE") = "3")}',
+      '{FILTER({[aa].[aa].MEMBERS}, [aa].[aa].CURRENTMEMBER.PROPERTIES("ELEMENT_TYPE") = "3")}',
     );
   });
 
   it('joins several types with OR', () => {
     const v = pushIntent(initialView('tree'), { kind: 'filter', layer: { kind: 'type', types: ['N', 'C'] } });
     expect(storedMdx(v, D, H)).toBe(
-      '{FILTER({[aa].[aa].Members}, [aa].[aa].CurrentMember.Properties("ELEMENT_TYPE") = "1" OR [aa].[aa].CurrentMember.Properties("ELEMENT_TYPE") = "3")}',
+      '{FILTER({[aa].[aa].MEMBERS}, [aa].[aa].CURRENTMEMBER.PROPERTIES("ELEMENT_TYPE") = "1" OR [aa].[aa].CURRENTMEMBER.PROPERTIES("ELEMENT_TYPE") = "3")}',
     );
   });
 
   it('sets a level filter as TM1FILTERBYLEVEL', () => {
     const v = pushIntent(initialView('tree'), { kind: 'filter', layer: { kind: 'level', levels: [2] } });
-    expect(storedMdx(v, D, H)).toBe('{TM1FILTERBYLEVEL({[aa].[aa].Members}, 2)}');
+    expect(storedMdx(v, D, H)).toBe('{TM1FILTERBYLEVEL({[aa].[aa].MEMBERS}, 2)}');
   });
 
   // Measured 11.8 (2026-10-02): inside "…" a ]] stays two characters and ""
   // is one quote. The pattern is a string literal, not a bracket name.
   it('leaves ] in the pattern alone and doubles "', () => {
     const v = pushIntent(initialView('tree'), { kind: 'filter', layer: { kind: 'pattern', pattern: 'a]b"c' } });
-    expect(storedMdx(v, D, H)).toBe('{TM1FILTERBYPATTERN({[aa].[aa].Members}, "a]b""c")}');
+    expect(storedMdx(v, D, H)).toBe('{TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "a]b""c")}');
   });
 
   it('nests all layers', () => {
@@ -117,7 +117,7 @@ describe('storedMdx nests in stack order', () => {
     v = pushIntent(v, { kind: 'filter', layer: { kind: 'type', types: ['C'] } });
     v = pushIntent(v, { kind: 'collapse', member: 'x' });
     expect(storedMdx(v, D, H)).toBe(
-      '{DRILLUPMEMBER({FILTER({TM1FILTERBYPATTERN({[aa].[aa].Members}, "a*")}, [aa].[aa].CurrentMember.Properties("ELEMENT_TYPE") = "3")}, {FILTER({TM1FILTERBYPATTERN({[aa].[aa].Members}, "x")}, [aa].[aa].CurrentMember.Name = "x")})}',
+      '{DRILLUPMEMBER({FILTER({TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "a*")}, [aa].[aa].CURRENTMEMBER.PROPERTIES("ELEMENT_TYPE") = "3")}, {FILTER({TM1FILTERBYPATTERN({[aa].[aa].MEMBERS}, "x")}, [aa].[aa].CURRENTMEMBER.Name = "x")})}',
     );
   });
 });

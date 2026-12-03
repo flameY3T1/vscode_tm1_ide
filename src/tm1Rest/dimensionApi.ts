@@ -6,7 +6,7 @@ import type {
 } from '../dimensionEditor/model';
 import { parseBody, parseBodySafe, odataErrorMessage, type ODataValueEnvelope } from './parseRest';
 import type { ODataError } from './odataTypes';
-import { escapeODataKey, escapeMdx } from '../utils/odataKey';
+import { encodeODataKey as encKey, escapeMdx } from '../utils/odataKey';
 import { isOk } from './httpError';
 
 export type ApiResponse = { statusCode: number; body: string };
@@ -35,16 +35,6 @@ interface ElementRow {
   Attributes?: Record<string, unknown>;
 }
 interface EdgeRow { ParentName: string; ComponentName: string; Weight?: number }
-
-/** OData key escape: doubles single-quotes. */
-function q(s: string): string {
-  return escapeODataKey(s);
-}
-
-/** URL-safe + OData-escaped dim/hier path segment. */
-function encKey(s: string): string {
-  return encodeURIComponent(q(s));
-}
 
 const TM1_TYPE_BY_CODE: Record<ElementType, string> = {
   N: 'Numeric', C: 'Consolidated', S: 'String',

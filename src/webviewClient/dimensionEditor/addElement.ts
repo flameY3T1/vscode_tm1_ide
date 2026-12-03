@@ -13,6 +13,7 @@ import { askInput, showError } from './modals';
 import { renderTree } from './tree';
 import { renderDetail } from './detail';
 import { occKey, nextOrder } from './pure';
+import { pasteClipboard } from './pasteElements';
 import { getL10n, fmt } from '../_shared/l10n';
 
 const L = getL10n();
@@ -56,7 +57,16 @@ export async function promptAddElement(parentName: string | null): Promise<void>
   if (!r) { return; }
   const trimmed = (r.name || '').trim();
   if (!trimmed) { showError(L.nameMustNotBeEmpty); return; }
-  if (findElement(trimmed)) { showError(fmt(L, 'elementAlreadyExists', trimmed)); return; }
+  const existing = findElement(trimmed);
+  if (existing) {
+    // Under a parent an existing element is linked, not created — the same path
+    // as "Paste as child", so cycle and duplicate checks stay in one place.
+    if (parentName && existing.marked !== 'deleted') {
+      pasteClipboard(parentName, { elements: [{ name: existing.name, type: existing.type }], edges: [] });
+      return;
+    }
+    showError(fmt(L, 'elementAlreadyExists', trimmed)); return;
+  }
   if (/['[\]\x00-\x1f]/.test(trimmed)) { showError(L.invalidCharsElement); return; }
 
   const data = state.data;

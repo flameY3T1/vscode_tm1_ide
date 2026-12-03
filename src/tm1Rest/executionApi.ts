@@ -1,3 +1,4 @@
+import { postExecution, type ExecutionTag } from './executionTag';
 import { apiRequest } from './client';
 import { parseBody, odataErrorMessage } from './parseRest';
 import type { ODataError } from './odataTypes';
@@ -152,6 +153,7 @@ export async function executeProcess(
   processName: string,
   parameters: Array<{ Name: string; Value: string | number }> = [],
   config: Tm1Config,
+  tag?: ExecutionTag,
 ): Promise<ExecuteResult> {
   const cfg = config;
 
@@ -176,7 +178,7 @@ export async function executeProcess(
   const url = sbName
     ? `Processes('${enc}')/tm1.ExecuteWithReturn?%21sandbox=${encodeURIComponent(sbName)}`
     : `Processes('${enc}')/tm1.ExecuteWithReturn`;
-  const res = await apiRequest('POST', url, body, 0, cfg, withSandbox(cfg));
+  const res = await postExecution(url, body, 0, cfg, withSandbox(cfg), tag);
 
   if (res.statusCode === 204) {
     return { status: 'Successful', severity: 'success' };

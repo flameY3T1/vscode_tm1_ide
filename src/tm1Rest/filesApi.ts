@@ -1,7 +1,7 @@
 import { apiRequest, apiRequestBinary } from './client';
 import type { Tm1Config } from './transport/types';
 import { parseEnvelopeBody } from './parseRest';
-import { escapeODataKey } from '../utils/odataKey';
+import { encodeODataKey } from '../utils/odataKey';
 
 export interface Tm1File {
   Name: string;
@@ -10,8 +10,6 @@ export interface Tm1File {
   /** Folder instead of file — occurs only on v12 (`Files` has subfolders). */
   isFolder?: boolean;
 }
-
-function q(s: string): string { return escapeODataKey(s); }
 
 /**
  * The file space depends on the version (measured 2026-09-22):
@@ -22,10 +20,10 @@ function q(s: string): string { return escapeODataKey(s); }
  */
 export function folderPath(config: Pick<Tm1Config, 'version'>, folder: readonly string[]): string {
   const root = config.version === 'v12' ? 'Files' : 'Blobs';
-  return [`Contents('${root}')`, ...folder.map(seg => `Contents('${encodeURIComponent(q(seg))}')`)].join('/');
+  return [`Contents('${root}')`, ...folder.map(seg => `Contents('${encodeODataKey(seg)}')`)].join('/');
 }
 function entryPath(config: Tm1Config, folder: readonly string[], name: string, suffix = ''): string {
-  return `${folderPath(config, folder)}/Contents('${encodeURIComponent(q(name))}')${suffix}`;
+  return `${folderPath(config, folder)}/Contents('${encodeODataKey(name)}')${suffix}`;
 }
 
 function assertSuccess(statusCode: number, body: string | Buffer, op: string): void {

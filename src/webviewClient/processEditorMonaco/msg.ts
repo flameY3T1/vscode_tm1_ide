@@ -58,9 +58,6 @@ export function initMsgHandler(): void {
       case 'askParams':
         showParamPrompt(msg);
         break;
-      case 'setExecuting':
-        document.body.classList.toggle('executing', !!msg.running);
-        break;
       case 'v12ModeChanged':
         setV12Mode(!!msg.v12Mode);
         break;

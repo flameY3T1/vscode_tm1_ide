@@ -9,6 +9,7 @@ import { errMsg } from '../utils/errMsg';
 import { isOk } from '../tm1Rest/httpError';
 import { parseBodySafe } from '../tm1Rest/parseRest';
 import { encodeODataKey } from '../utils/odataKey';
+import { normalizeElementName as norm } from '../utils/tm1ElementName';
 
 export interface ConfigSnapshot {
   values: Map<string, unknown>;
@@ -296,7 +297,6 @@ async function unknownStartupChores(cfg: Tm1Config, names: string[]): Promise<Sa
   const res = await apiRequest('GET', 'Chores?$select=Name', undefined, undefined, cfg).catch(() => undefined);
   if (!res || !isOk(res)) { return []; }
   // TM1 names ignore case and spaces.
-  const norm = (s: string): string => s.replace(/\s/g, '').toLowerCase();
   const chores = new Set((parseBodySafe<{ value?: Array<{ Name: string }> }>(res, {}).value ?? []).map(c => norm(c.Name)));
   return Promise.all(names.filter(n => !chores.has(norm(n))).map(async (name): Promise<SaveError> => {
     const proc = await apiRequest('GET', `Processes('${encodeODataKey(name)}')?$select=Name`, undefined, undefined, cfg).catch(() => undefined);

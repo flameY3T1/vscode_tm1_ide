@@ -1,5 +1,6 @@
 import { setPanelIcon } from '../../webviews/panelIcons';
 import { muteWebviewOnDispose } from '../../webviews/webviewPanelHost';
+import { answerThemeTokens } from '../../webviews/themeTokenColors';
 import * as vscode from 'vscode';
 import { apiRequest, Tm1Config } from '../../tm1Client';
 import { withSandbox } from '../../tm1Rest/sandboxTracker';
@@ -152,6 +153,7 @@ export class MdxRunnerManager {
     };
 
     msgSub = panel.webview.onDidReceiveMessage(async (msg: WebviewToHost) => {
+      if (answerThemeTokens(panel.webview, msg)) { return; }
       if (msg.type === 'webviewReady') {
         // Handshake safety net: resend whatever was posted eagerly above, in
         // case the client's message listener wasn't registered yet (P1-8).

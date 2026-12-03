@@ -34,7 +34,7 @@ describe('Switching the hierarchy', () => {
     expect(dimOfView()).toBe('aa');
     // The layers belonged to the old hierarchy — a type filter may still
     // apply there, but a selection of names certainly does not.
-    expect(currentMdx()).toBe('{[aa].[zweite].Members}');
+    expect(currentMdx()).toBe('{[aa].[zweite].MEMBERS}');
   });
 
   it('fetches rows, count, attributes, levels and the subset list again', () => {

@@ -18,7 +18,7 @@ import { makeIconRenderer } from '../../webviews/webviewIcons';
  *
  * All dynamic data is loaded via postMessage after the panel opens.
  */
-export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
+export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri, serverIsV12 = false): string {
   const scriptUri = webview.asWebviewUri(
     vscode.Uri.joinPath(extensionUri, 'out', 'webview', 'dimensionBrowser.js'),
   );
@@ -41,6 +41,8 @@ export function getHtml(webview: vscode.Webview, extensionUri: vscode.Uri): stri
     body: buildDimensionBrowserBody(l10n, (name) => icon(name)),
     globals: {
       __l10n: l10n,
+      // v12 has no TM1ROLLUP; the view writes "show all parents" another way there.
+      __tm1ServerV12: serverIsV12,
       __tm1MdxPopupBundle: String(mdxPopupBundleUri),
       __tm1MdxPopupCss: String(mdxPopupCssUri),
       __tm1MonacoVendor: String(monacoVendorUri),

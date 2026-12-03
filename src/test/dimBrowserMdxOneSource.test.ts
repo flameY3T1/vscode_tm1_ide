@@ -34,7 +34,7 @@ describe('one expression, two displays', () => {
 
   it('names the expression of the stack', () => {
     startView('aa', 'aa', post);
-    expect(currentMdx()).toBe('{[aa].[aa].Members}');
+    expect(currentMdx()).toBe('{[aa].[aa].MEMBERS}');
     applyFilter({ kind: 'type', types: ['C'] });
     expect(currentMdx()).toContain('ELEMENT_TYPE');
   });

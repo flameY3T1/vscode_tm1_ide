@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import JSZip = require('jszip');
-import { scanFormulas, scanWorkbook, missingRefs, tm1NameKey, buildAppRows, buildAppKpis, DEFINED_NAMES } from '../../commands/applicationOverviewPure';
+import { scanFormulas, scanWorkbook, missingRefs, buildAppRows, buildAppKpis, DEFINED_NAMES } from '../../commands/applicationOverviewPure';
 import { toTreeEntry } from '../../tm1Rest/applicationsApi';
+import { normalizeElementName } from '../../utils/tm1ElementName';
 
 describe('scanFormulas', () => {
   it('takes only complete string literals, split into server and name, with their sheets', () => {
@@ -38,8 +39,8 @@ describe('scanFormulas: object argument per function', () => {
 });
 
 describe('missingRefs', () => {
-  const cubes = new Set(['sales'].map(tm1NameKey));
-  const dims = new Set(['month'].map(tm1NameKey));
+  const cubes = new Set(['sales'].map(normalizeElementName));
+  const dims = new Set(['month'].map(normalizeElementName));
   it('checks own-server and unprefixed names, ignores foreign servers, ignores case and spaces', () => {
     const missing = missingRefs([
       { kind: 'cube', server: 'srv', name: 'S ales', sheets: [] },

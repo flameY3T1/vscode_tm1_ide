@@ -2,7 +2,7 @@ import { promises as fsp } from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { sanitizeFilename } from '../../git/sanitize';
-import { fetchProcess } from '../../git/processFetcher';
+import { fetchProcess, fetchAllProcesses } from '../../git/processFetcher';
 import { writeProcess } from '../../git/workspaceWriter';
 import type { TM1Process } from '../../git/serializer';
 import { fileMatchesServer } from '../processEditor/fileMode/processFilePure';
@@ -261,7 +261,19 @@ export async function pullAllCommand(node?: Tm1TreeNode): Promise<void> {
     try {
       const { listProcesses } = await import('../../tm1Rest/processApi');
       const { listCubes } = await import('../../tm1Rest/cubeApi');
-      const procs = await listProcesses(target.config, { select: 'Name', top: 10000 });
+      // Every process in ONE request. Measured 2026-11-29: the mirror files
+      // are byte-identical to the per-process path (11.8: 370 of 370, 12.x:
+      // 105 of 105), and a 12.x gateway with a request limit answered the
+      // per-process path with 429 from about the 170th request on. If the
+      // one request fails, the per-process path below takes over.
+      let fetched: TM1Process[] | undefined;
+      try { fetched = await fetchAllProcesses(target.config); }
+      catch (err) {
+        out.appendLine(`[pullAll] reading all processes in one request failed (${errMsg(err)}) — falling back to one fetch per process`);
+      }
+      const procs = fetched
+        ? fetched.map(p => ({ Name: p.name, proc: p }))
+        : (await listProcesses(target.config, { select: 'Name', top: 10000 })).map(p => ({ Name: p.Name, proc: undefined }));
       // List the rule text right away: this establishes, without a single
       // further call, WHICH cubes have rules at all — and the others no
       // longer produce an empty `.rux`. If `Rules` is missing entirely from
@@ -274,7 +286,6 @@ export async function pullAllCommand(node?: Tm1TreeNode): Promise<void> {
       // custom `}` processes on one side, the rules of the attribute and
       // system cubes on the other — `}ElementAttributes_*` carries
       // attribute logic, `}CellSecurity_*` the cell security rules.
-      const procNames: string[] = procs.map(p => p.Name);
 
       const rulesKnown = cubes.some(c => (c as { Rules?: unknown }).Rules !== undefined);
       const { hasRulesFile } = await import('../../git/workspaceReader');
@@ -294,14 +305,15 @@ export async function pullAllCommand(node?: Tm1TreeNode): Promise<void> {
       if (!rulesKnown && cubes.length > 0) {
         out.appendLine('[pullAll] cube list carries no Rules property — falling back to one fetch per cube');
       }
-      const total = procNames.length + ruleJobs.length;
+      const total = procs.length + ruleJobs.length;
       let done = 0;
       let failed = 0;
 
-      async function runJob(kind: 'process' | 'rules', name: string, text?: string): Promise<void> {
+      async function runJob(kind: 'process' | 'rules', name: string, text?: string, proc?: TM1Process): Promise<void> {
         if (token.isCancellationRequested) { return; }
         try {
-          if (kind === 'process') { await pullProcessTo(target!.serverDir, target!.serverName, name, target!.config); }
+          if (proc) { await writeProcess(target!.serverDir, proc); }
+          else if (kind === 'process') { await pullProcessTo(target!.serverDir, target!.serverName, name, target!.config); }
           // The rule text is already available from the list — write it
           // directly, instead of fetching it a second time.
           else if (text !== undefined) { await writeRules(target!.serverDir, name, text); }
@@ -315,8 +327,8 @@ export async function pullAllCommand(node?: Tm1TreeNode): Promise<void> {
         }
       }
 
-      const queue: Array<{ kind: 'process' | 'rules'; name: string; text?: string }> = [
-        ...procNames.map(n => ({ kind: 'process' as const, name: n })),
+      const queue: Array<{ kind: 'process' | 'rules'; name: string; text?: string; proc?: TM1Process }> = [
+        ...procs.map(p => ({ kind: 'process' as const, name: p.Name, proc: p.proc })),
         ...ruleJobs.map(j => ({ kind: 'rules' as const, name: j.name, text: j.text })),
       ];
 
@@ -327,7 +339,7 @@ export async function pullAllCommand(node?: Tm1TreeNode): Promise<void> {
           while (idx < queue.length && !token.isCancellationRequested) {
             const i = idx++;
             const job = queue[i];
-            await runJob(job.kind, job.name, job.text);
+            await runJob(job.kind, job.name, job.text, job.proc);
           }
         })());
       }

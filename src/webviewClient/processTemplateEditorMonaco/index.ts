@@ -65,7 +65,7 @@ function updateLineCountBadge(section: SectionKey): void {
 const editorContainer = document.getElementById('monaco-editor-mount')!;
 const editor = monaco.editor.create(editorContainer, {
   model: models.prolog,
-  theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast') ? 'vs-dark' : 'vs',
+  theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast') ? 'ti-dark' : 'ti-light',
   automaticLayout: true,
   minimap: { enabled: false },
   scrollBeyondLastLine: false,
@@ -74,7 +74,7 @@ const editor = monaco.editor.create(editorContainer, {
 
 new MutationObserver(() => {
   const dark = document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast');
-  monaco.editor.setTheme(dark ? 'vs-dark' : 'vs');
+  monaco.editor.setTheme(dark ? 'ti-dark' : 'ti-light');
 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 // Tab switching

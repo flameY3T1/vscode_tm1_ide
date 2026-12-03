@@ -5,6 +5,7 @@ import { encodeODataKey } from '../utils/odataKey';
 import { PROCESS_FULL_SELECT } from '../tm1Rest/processApi';
 import { isOk, Tm1HttpError } from '../tm1Rest/httpError';
 import { parseBody } from '../tm1Rest/parseRest';
+import { fetchAllPages } from '../tm1Rest/odataPaging';
 
 export class ObjectNotFoundError extends Error {
   constructor(public readonly objectName: string) {
@@ -27,19 +28,37 @@ export async function fetchProcess(processName: string, config: Tm1Config, selec
   if (!isOk(res)) {
     throw new Tm1HttpError(`HTTP ${res.statusCode}: ${res.body}`, res.statusCode);
   }
-  const json = parseBody<{
-    Name?: string;
-    PrologProcedure?: string;
-    MetadataProcedure?: string;
-    DataProcedure?: string;
-    EpilogProcedure?: string;
-    Parameters?: TM1Process['parameters'];
-    Variables?: TM1Process['variables'];
-    DataSource?: TM1Process['dataSource'];
-    HasSecurityAccess?: boolean;
-    VariablesUIData?: TM1Process['variablesUiData'];
-    UIData?: TM1Process['uiData'];
-  }>(res);
+  return processFromWire(parseBody<WireProcess>(res), config, processName);
+}
+
+/**
+ * Every process of the server in ONE request, in the same shape `fetchProcess`
+ * returns. Measured 2026-11-29 against the per-process path (see
+ * `pullAllCommand`): the mirror files come out byte-identical.
+ */
+export async function fetchAllProcesses(config: Tm1Config): Promise<TM1Process[]> {
+  // The whole collection in one body (2.8 MB for 370 processes): more room
+  // than the 30 s default of a single-object read.
+  const rows = await fetchAllPages<WireProcess>(`Processes?$select=${PROCESS_FULL_SELECT}`, config,
+    { label: 'Processes', timeoutMs: 120_000 });
+  return rows.map(row => processFromWire(row, config, String(row.Name ?? '')));
+}
+
+interface WireProcess {
+  Name?: string;
+  PrologProcedure?: string;
+  MetadataProcedure?: string;
+  DataProcedure?: string;
+  EpilogProcedure?: string;
+  Parameters?: TM1Process['parameters'];
+  Variables?: TM1Process['variables'];
+  DataSource?: TM1Process['dataSource'];
+  HasSecurityAccess?: boolean;
+  VariablesUIData?: TM1Process['variablesUiData'];
+  UIData?: TM1Process['uiData'];
+}
+
+function processFromWire(json: WireProcess, config: Tm1Config, processName: string): TM1Process {
   return {
     name: json.Name ?? processName,
     prolog:   json.PrologProcedure   ?? '',

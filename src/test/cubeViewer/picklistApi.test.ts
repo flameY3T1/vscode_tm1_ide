@@ -156,6 +156,15 @@ describe('fetchCellPicklist — EXACTLY one cell', () => {
   const dims = ['Konto', 'Mass', 'Jahr'];
   const coords = ['K1', 'Txt', '2026'];
 
+  it('deletes the cellset it created', async () => {
+    apiRequest
+      .mockResolvedValueOnce(CUBE_THERE)
+      .mockResolvedValueOnce({ statusCode: 201, body: JSON.stringify({ ID: 'cs1', Cells: [{ Value: 'static:A' }] }) })
+      .mockResolvedValueOnce({ statusCode: 204, body: '' });
+    expect(await fetchCellPicklist(cfg, 'Plan', dims, coords)).toBe('static:A');
+    expect(apiRequest.mock.calls[2].slice(0, 2)).toEqual(['DELETE', "Cellsets('cs1')"]);
+  });
+
   it('asks for exactly one cell and returns the raw definition', async () => {
     apiRequest
       .mockResolvedValueOnce(CUBE_THERE)
@@ -450,45 +459,104 @@ describe('resolvePicklist', () => {
     expect(String(apiRequest.mock.calls[0][1])).toContain("Hierarchies('Konten')");
   });
 
-  it('takes the named hierarchy for dimension:Dim:Hier', async () => {
+  it('takes the named hierarchy for dimension:Dim\\:Hier', async () => {
     apiRequest.mockResolvedValue({ statusCode: 200, body: '{"value":[{"Name":"H_alt"}]}' });
-    await resolvePicklist(cfg, 'dimension:Konten:Alt');
+    await resolvePicklist(cfg, 'dimension:Konten\\:Alt');
     expect(String(apiRequest.mock.calls[0][1])).toContain("Hierarchies('Alt')");
   });
 
   it('takes the public Subset before the private one', async () => {
-    apiRequest.mockResolvedValue({ statusCode: 200, body: '{"value":[{"Name":"L1"}]}' });
+    apiRequest
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"Alias":""}' })  // subset head: there, no alias
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[{"Name":"L1"}]}' });
     expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toEqual(['L1']);
     expect(String(apiRequest.mock.calls[0][1])).toContain('/Subsets(');
     expect(String(apiRequest.mock.calls[0][1])).not.toContain('PrivateSubsets');
   });
 
-  it('falls back to the private Subset when it does not exist publicly in ANY hierarchy', async () => {
+  it('falls back to the private Subset when it does not exist publicly', async () => {
     apiRequest
       .mockResolvedValueOnce({ statusCode: 404, body: '{}' })  // public, default hierarchy
-      .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[{"Name":"Konten"}]}' }) // hierarchy list: only the one
-      .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[{"Name":"P1"}]}' }); // private, default hierarchy
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"Alias":""}' }) // private head, default hierarchy
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[{"Name":"P1"}]}' }); // its elements
     expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toEqual(['P1']);
-    expect(String(apiRequest.mock.calls[2][1])).toContain('PrivateSubsets');
+    expect(String(apiRequest.mock.calls[1][1])).toContain('PrivateSubsets');
   });
 
-  it('finds a public Subset that exists ONLY in an alternative hierarchy', async () => {
+  it('does NOT fall back to the private Subset on a 5xx, and does not remember it', async () => {
+    // Codex review 2026-11-21: a 503 is "not right now", not "does not exist".
+    // Read as missing, the private namesake won and stayed in the cache.
+    apiRequest.mockResolvedValueOnce({ statusCode: 503, body: '' });
+    expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toBeNull();
+    expect(apiRequest).toHaveBeenCalledTimes(1);
     apiRequest
-      .mockResolvedValueOnce({ statusCode: 404, body: '{}' })  // public, default hierarchy 'Konten' — not there
-      .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[{"Name":"Konten"},{"Name":"Alt"}]}' }) // hierarchy list
-      .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[{"Name":"A1"}]}' }); // public, 'Alt' — there
-    expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toEqual(['A1']);
-    expect(String(apiRequest.mock.calls[2][1])).toContain("Hierarchies('Alt')");
-    expect(String(apiRequest.mock.calls[2][1])).toContain('/Subsets(');
-    expect(String(apiRequest.mock.calls[2][1])).not.toContain('PrivateSubsets');
-    // Found on the first public alternative — no further,
-    // private attempt needed.
-    expect(apiRequest).toHaveBeenCalledTimes(3);
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"Alias":""}' })
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"value":[{"Name":"L1"}]}' });
+    expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toEqual(['L1']);
+    for (const call of apiRequest.mock.calls) {
+      expect(String(call[1])).not.toContain('PrivateSubsets');
+    }
   });
 
-  it('takes only the named hierarchy for subset:Dim:Hier:Subset, no fallback', async () => {
+  it('does NOT fall back to the private Subset when the public ELEMENT list answers 5xx', async () => {
+    apiRequest
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"Alias":""}' })
+      .mockResolvedValueOnce({ statusCode: 503, body: '' });
+    expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toBeNull();
+    expect(apiRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('does NOT look into other hierarchies without a hierarchy segment', async () => {
+    // Measured 11.8 (2026-11-20): `subset:Dim:Sub` with Sub only in an
+    // alternative hierarchy is a dead reference — every value goes through.
     apiRequest.mockResolvedValue({ statusCode: 404, body: '{}' });
-    expect(await resolvePicklist(cfg, 'subset:Konten:Alt:Top')).toBeNull();
+    expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toBeNull();
+    expect(apiRequest).toHaveBeenCalledTimes(2);
+    for (const call of apiRequest.mock.calls) {
+      expect(String(call[1])).toContain("Hierarchies('Konten')");
+    }
+  });
+
+  it('offers the alias values of a subset with an alias — TM1 accepts only those', async () => {
+    // Measured 11.8 (2026-11-20): with the subset alias set, the principal
+    // name is rejected (400 285); an element with an empty alias comes back
+    // with its name in the alias attribute.
+    apiRequest
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"Alias":"Bez"}' })
+      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [
+        { Name: 'A1', Attributes: { Caption: 'A1', Bez: 'Apfel' } },
+        { Name: 'C3', Attributes: { Caption: 'C3', Bez: 'C3' } },
+      ] }) });
+    expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toEqual(['Apfel', 'C3']);
+    expect(String(apiRequest.mock.calls[0][1])).toContain("Subsets('Top')?$select=Alias");
+    expect(String(apiRequest.mock.calls[1][1])).toContain('Attributes/Bez');
+  });
+
+  it('asks for the whole Attributes collection when the alias name is no OData identifier', async () => {
+    // `$select=Attributes/My%20Bez` is a 400 syntax error (measured 11.8).
+    apiRequest
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"Alias":"My Bez"}' })
+      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [
+        { Name: 'A1', Attributes: { Caption: 'A1', 'My Bez': 'Apfel' } },
+      ] }) });
+    expect(await resolvePicklist(cfg, 'subset:Konten:Top')).toEqual(['Apfel']);
+    expect(String(apiRequest.mock.calls[1][1])).toMatch(/\$select=Name,Attributes$/);
+  });
+
+  it('resolves subset:Dim:Subset<StoreAlias=F> like the plain subset', async () => {
+    // Before, the suffix became part of the subset name: 404, no list at all.
+    apiRequest
+      .mockResolvedValueOnce({ statusCode: 200, body: '{"Alias":"Bez"}' })
+      .mockResolvedValueOnce({ statusCode: 200, body: JSON.stringify({ value: [
+        { Name: 'A1', Attributes: { Bez: 'Apfel' } },
+      ] }) });
+    expect(await resolvePicklist(cfg, 'subset:Konten:Top<StoreAlias=F>')).toEqual(['Apfel']);
+    expect(String(apiRequest.mock.calls[0][1])).toContain("Subsets('Top')?");
+  });
+
+  it('takes only the named hierarchy for subset:Dim\\:Hier:Subset, no fallback', async () => {
+    apiRequest.mockResolvedValue({ statusCode: 404, body: '{}' });
+    expect(await resolvePicklist(cfg, 'subset:Konten\\:Alt:Top')).toBeNull();
     // Only two attempts in THE ONE named hierarchy (public, then
     // private) — no hierarchy list, no other hierarchies.
     expect(apiRequest).toHaveBeenCalledTimes(2);

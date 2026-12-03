@@ -36,18 +36,45 @@ describe('parsePicklistDefinition', () => {
       .toEqual({ kind: 'static', values: ['a', 'b'] });
   });
 
-  it('reads dimension: with and without a hierarchy', () => {
+  it('reads dimension: with and without a hierarchy (escaped colon)', () => {
     expect(parsePicklistDefinition('dimension:Konten'))
       .toEqual({ kind: 'dimension', dimension: 'Konten' });
-    expect(parsePicklistDefinition('Dimension:Konten:Alt'))
+    expect(parsePicklistDefinition('Dimension:Konten\\:Alt'))
       .toEqual({ kind: 'dimension', dimension: 'Konten', hierarchy: 'Alt' });
   });
 
-  it('reads subset: in three- and four-segment form', () => {
+  it('reads subset: with and without a hierarchy (escaped colon)', () => {
     expect(parsePicklistDefinition('subset:Konten:Top'))
       .toEqual({ kind: 'subset', dimension: 'Konten', subset: 'Top' });
-    expect(parsePicklistDefinition('subset:Konten:Alt:Top'))
+    expect(parsePicklistDefinition('subset:Konten\\:Alt:Top'))
       .toEqual({ kind: 'subset', dimension: 'Konten', hierarchy: 'Alt', subset: 'Top' });
+    expect(parsePicklistDefinition('subset:Konten\\:Alt:Top<StoreAlias=F>'))
+      .toEqual({ kind: 'subset', dimension: 'Konten', hierarchy: 'Alt', subset: 'Top' });
+  });
+
+  it('treats the UNESCAPED hierarchy forms as no list — the server lets every value through', () => {
+    // Measured 11.8 (2026-11-20) with a foreign value as control: the
+    // earlier probe had only written a valid value, which a dead reference
+    // accepts as well.
+    expect(parsePicklistDefinition('dimension:Konten:Alt')).toBeNull();
+    expect(parsePicklistDefinition('subset:Konten:Alt:Top')).toBeNull();
+    expect(parsePicklistDefinition('subset:Konten:Konten:Top')).toBeNull();
+    expect(parsePicklistDefinition('subset:Konten\\:Alt\\:X:Top')).toBeNull();
+    expect(parsePicklistDefinition('subset:Konten\\::Top')).toBeNull();
+  });
+
+  it('cuts trailing <...> options off dimension: and subset:, not off static:', () => {
+    // Measured 11.8 (2026-11-20): `<StoreAlias=F>` in any case, with or
+    // without a space before it; unknown options are ignored by the server.
+    expect(parsePicklistDefinition('subset:Konten:Top<StoreAlias=F>'))
+      .toEqual({ kind: 'subset', dimension: 'Konten', subset: 'Top' });
+    expect(parsePicklistDefinition('subset:Konten:Top <storealias=f>'))
+      .toEqual({ kind: 'subset', dimension: 'Konten', subset: 'Top' });
+    expect(parsePicklistDefinition('dimension:Konten<StoreAlias=F>'))
+      .toEqual({ kind: 'dimension', dimension: 'Konten' });
+    // static: the server takes the suffix as part of the last value.
+    expect(parsePicklistDefinition('static:A:B<StoreAlias=F>'))
+      .toEqual({ kind: 'static', values: ['A', 'B<StoreAlias=F>'] });
   });
 
   it('returns null where TM1 silently switches the list off', () => {

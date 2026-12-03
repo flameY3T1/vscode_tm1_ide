@@ -98,9 +98,10 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
   private _categoryNodeCache = new Map<string, Tm1TreeNode>();
   /**
    * Memoised "does this cube have rules?" result, keyed `${serverId}::${cubeName}`.
-   * Avoids re-fetching the full rules text on every cube expand (P — conditional
-   * Rules node). Evicted on rule save (`invalidateCubeRulesCache`) and on
-   * disconnect/removal (`clearCategoryCacheForServer`). Only authoritative
+   * Avoids one request per cube expand (P — conditional Rules node). Evicted on
+   * rule save (`invalidateCubeRulesCache`), on the user's refresh
+   * (`refreshFromServer`, `refreshCategory(…, 'Cubes')`) and on disconnect/removal
+   * (`clearCategoryCacheForServer`). Only authoritative
    * results (cfg present + successful fetch) are cached; the tolerant TRUE
    * fallback is not, so transient errors don't stick.
    */
@@ -1184,9 +1185,19 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
     return _pureFilterByName(name, this.isHidingSystemObjects(serverId, group), this._filterText);
   }
 
+  /** Redraw; memoised server answers stay. */
   refresh(): void {
     this._endIconOnly();
     this._onDidChangeTreeData.fire(undefined);
+  }
+
+  /**
+   * The user's refresh: rules written from outside (another client, an MCP
+   * server) must show up without a reconnect, so the has-rules memo goes too.
+   */
+  refreshFromServer(): void {
+    this._cubeHasRulesCache.clear();
+    this.refresh();
   }
 
   refreshNode(node: Tm1TreeNode): void {
@@ -1202,8 +1213,9 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
    */
   refreshCategory(serverId: string | undefined, categoryKey: string): void {
     const cached = serverId ? this._categoryNodeCache.get(`${serverId}::${categoryKey}`) : undefined;
-    if (cached) {
+    if (cached && serverId) {
       this._endIconOnly(serverId);
+      if (categoryKey === 'Cubes') { this._dropCubeRulesFor(serverId); }
       this._onDidChangeTreeData.fire(cached);
     } else {
       this.refresh();
@@ -1217,6 +1229,11 @@ export class Tm1TreeDataProvider implements vscode.TreeDataProvider<Tm1TreeNode>
     for (const key of this._categoryNodeCache.keys()) {
       if (key.startsWith(prefix)) { this._categoryNodeCache.delete(key); }
     }
+    this._dropCubeRulesFor(serverId);
+  }
+
+  private _dropCubeRulesFor(serverId: string): void {
+    const prefix = `${serverId}::`;
     for (const key of this._cubeHasRulesCache.keys()) {
       if (key.startsWith(prefix)) { this._cubeHasRulesCache.delete(key); }
     }

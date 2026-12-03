@@ -387,6 +387,11 @@ export const CUBE_VIEWER_CSS = `
       cursor: context-menu;
       color: var(--vscode-foreground);
     }
+    /* Row headers wider than the panel: let them scroll, or the data cells are
+       unreachable (class set by updateRowFreeze). !important beats the inline
+       cumulative left of the multi-dimension columns. */
+    #grid-container.rows-unfrozen th.row-header-corner,
+    #grid-container.rows-unfrozen td.row-label { left: auto !important; }
     /* Sticky cells MUST stay fully opaque or data scrolled underneath shows
        through. --cv-zebra / --cv-row-hover are translucent rgba tokens, so we
        paint a SOLID background-color and lay the tint on top as a

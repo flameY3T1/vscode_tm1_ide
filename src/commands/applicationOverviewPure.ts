@@ -3,6 +3,7 @@
 // (which cubes and dimensions a Perspectives/PAx workbook names in its formulas).
 import JSZip = require('jszip');
 import type { AppTreeEntry } from '../tm1Rest/applicationsApi';
+import { normalizeElementName } from '../utils/tm1ElementName';
 import type { KpiValue, OverviewRow } from '../webviews/objectOverview/overviewTypes';
 
 // Which argument names the object, and what kind it is. TM1RPTVIEW writes
@@ -81,7 +82,7 @@ export function scanFormulas(formulas: FormulaAt[]): WorkbookRef[] {
       // No colon = name only (the workbook's default server).
       const [server, name] = parts.length > 1 ? [parts[0], parts[1]] : ['', parts[0]];
       if (!name.trim()) { continue; }
-      const key = `${kind}|${tm1NameKey(server)}|${tm1NameKey(name)}`;
+      const key = `${kind}|${normalizeElementName(server)}|${normalizeElementName(name)}`;
       const ref = seen.get(key) ?? { kind, server, name, sheets: [] };
       if (!ref.sheets.includes(sheet)) { ref.sheets.push(sheet); }
       seen.set(key, ref);
@@ -140,24 +141,21 @@ export async function scanWorkbook(buf: Buffer): Promise<WorkbookRef[] | null> {
   return scanFormulas(formulas);
 }
 
-/** TM1 compares object names ignoring case and spaces. */
-export function tm1NameKey(s: string): string { return s.replace(/\s+/g, '').toLowerCase(); }
-
 /**
  * References the server cannot satisfy. Only names without a server prefix or
  * with THIS server's prefix are checked — another server's cubes cannot be
  * judged from here.
  */
 export function missingRefs(refs: WorkbookRef[], serverName: string, cubes: Set<string>, dims: Set<string>): WorkbookRef[] {
-  const own = tm1NameKey(serverName);
+  const own = normalizeElementName(serverName);
   return refs.filter(r =>
-    (!r.server || tm1NameKey(r.server) === own)
-    && !(r.kind === 'cube' ? cubes : dims).has(tm1NameKey(r.name)));
+    (!r.server || normalizeElementName(r.server) === own)
+    && !(r.kind === 'cube' ? cubes : dims).has(normalizeElementName(r.name)));
 }
 
 /** Badge text: the name, prefixed with a foreign server so it does not pass as ours. */
 export function refLabel(r: WorkbookRef, serverName: string): string {
-  return r.server && tm1NameKey(r.server) !== tm1NameKey(serverName) ? `${r.server}:${r.name}` : r.name;
+  return r.server && normalizeElementName(r.server) !== normalizeElementName(serverName) ? `${r.server}:${r.name}` : r.name;
 }
 
 /** Row id = full path; unique because entry IDs are unique per folder. */

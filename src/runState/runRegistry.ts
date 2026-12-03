@@ -20,6 +20,8 @@ export interface RunEntry {
   /** Server the run belongs to; shown when several servers are connected. */
   readonly serverUrl?: string;
   readonly startedAt: number;
+  /** True once the server can name this run on its own (v11 context, v12 request id), so cancel finds it among twins. */
+  readonly ownThread: boolean;
   /** True once the user asked to cancel — the run is not gone yet. */
   cancelling: boolean;
   /** Best-effort server-side cancel. Never throws. */
@@ -31,6 +33,7 @@ export interface RunStartInfo {
   objectName: string;
   kind: 'Processes' | 'Chores';
   serverUrl?: string;
+  ownThread?: boolean;
   cancel: () => void;
 }
 
@@ -56,6 +59,7 @@ export function startRun(info: RunStartInfo): string {
     kind: info.kind,
     serverUrl: info.serverUrl,
     startedAt: Date.now(),
+    ownThread: info.ownThread ?? false,
     cancelling: false,
     cancel: info.cancel,
   });
@@ -109,6 +113,11 @@ export function forgetRun(id: string): boolean {
   return true;
 }
 
+/** False once the run finished or was dropped/forgotten — nobody follows it any more. */
+export function isRunActive(id: string): boolean {
+  return _runs.has(id);
+}
+
 /** Insertion order — the sidebar lists runs in the order they started. */
 export function listRuns(): RunEntry[] {
   return [..._runs.values()];
@@ -123,6 +132,17 @@ export function listRuns(): RunEntry[] {
 export function cancelRun(id: string): void {
   const run = _runs.get(id);
   if (!run || run.cancelling) { return; }
+  // Without its own context the server lookup finds a run by object name and session
+  // only; with a second run of the same object on the same server it cannot tell which one is ours.
+  const twin = !run.ownThread && [..._runs.values()].some(r => r !== run
+    && r.kind === run.kind && r.objectName === run.objectName && r.serverUrl === run.serverUrl);
+  if (twin) {
+    void vscode.window.showWarningMessage(vscode.l10n.t(
+      '"{0}" runs more than once on this server, and TM1 cannot tell the runs apart. Cancel the right one under "Show Server Activity (Threads / Jobs)".',
+      run.objectName,
+    ));
+    return;
+  }
   run.cancelling = true;
   _onDidChange.fire();
   run.cancel();

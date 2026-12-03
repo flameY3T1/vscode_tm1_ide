@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 
 vi.hoisted(() => {
   (globalThis as unknown as { __l10n: Record<string, string> }).__l10n = {
@@ -85,7 +85,7 @@ describe('drill actions as base', () => {
     // anyway). The base stays in place underneath the layer; measured live in
     // dimExpandFullyLayerProbe.js.
     applyCtxAction('expand-all', 'd');
-    expect(currentMdx()).toBe(`{HIERARCHIZE({UNION({${H}.Members}, {EXCEPT({DESCENDANTS({${H}.[d]}, 99, SELF_AND_BEFORE)}, {${H}.Members}, ALL)}, ALL)})}`);
+    expect(currentMdx()).toBe(`{HIERARCHIZE({UNION({${H}.MEMBERS}, {EXCEPT({DESCENDANTS({${H}.[d]}, 99, SELF_AND_BEFORE)}, {${H}.MEMBERS}, ALL)}, ALL)})}`);
   });
 
   it('… and names the DESCENDANTS as targets, not just the element', () => {
@@ -111,7 +111,7 @@ describe('drill actions as base', () => {
     // — the removal changed NOTHING, the triangle seemed dead.
     applyCtxAction('expand-all', 'd');
     toggleAt('d', true);
-    expect(currentMdx()).toBe(`{DRILLUPMEMBER({${H}.Members}, {FILTER({TM1FILTERBYPATTERN({${H}.Members}, "d")}, ${H}.CurrentMember.Name = "d")})}`);
+    expect(currentMdx()).toBe(`{DRILLUPMEMBER({${H}.MEMBERS}, {FILTER({TM1FILTERBYPATTERN({${H}.MEMBERS}, "d")}, ${H}.CURRENTMEMBER.Name = "d")})}`);
   });
 
   it('… and open again afterwards without the stack growing', () => {
@@ -121,7 +121,7 @@ describe('drill actions as base', () => {
     // No `DRILLUPMEMBER(DRILLDOWNMEMBER(…))` tower: the collapse consumed the
     // recursive layer, the expand removes its own one again.
     // What remains is the bare base.
-    expect(currentMdx()).toBe(`{${H}.Members}`);
+    expect(currentMdx()).toBe(`{${H}.MEMBERS}`);
   });
 
   it('… and stacks on top of what is already there', () => {
@@ -130,7 +130,7 @@ describe('drill actions as base', () => {
     toggleAt('sum', true);
     const vorher = currentMdx();
     applyCtxAction('expand-all', 'd');
-    expect(vorher).toBe(`{DRILLUPMEMBER({${H}.Members}, {FILTER({TM1FILTERBYPATTERN({${H}.Members}, "sum")}, ${H}.CurrentMember.Name = "sum")})}`);
+    expect(vorher).toBe(`{DRILLUPMEMBER({${H}.MEMBERS}, {FILTER({TM1FILTERBYPATTERN({${H}.MEMBERS}, "sum")}, ${H}.CURRENTMEMBER.Name = "sum")})}`);
     expect(currentMdx()).toBe(`{HIERARCHIZE({UNION(${vorher}, {EXCEPT({DESCENDANTS({${H}.[d]}, 99, SELF_AND_BEFORE)}, ${vorher}, ALL)}, ALL)})}`);
   });
 
@@ -141,9 +141,9 @@ describe('drill actions as base', () => {
     // but only because the two layers cancel each other out;
     // as a trail it is unreadable.
     toggleAt('d', true);
-    expect(currentMdx()).toBe(`{DRILLUPMEMBER({${H}.Members}, {FILTER({TM1FILTERBYPATTERN({${H}.Members}, "d")}, ${H}.CurrentMember.Name = "d")})}`);
+    expect(currentMdx()).toBe(`{DRILLUPMEMBER({${H}.MEMBERS}, {FILTER({TM1FILTERBYPATTERN({${H}.MEMBERS}, "d")}, ${H}.CURRENTMEMBER.Name = "d")})}`);
     applyCtxAction('expand-all', 'd');
-    expect(currentMdx()).toBe(`{HIERARCHIZE({UNION({${H}.Members}, {EXCEPT({DESCENDANTS({${H}.[d]}, 99, SELF_AND_BEFORE)}, {${H}.Members}, ALL)}, ALL)})}`);
+    expect(currentMdx()).toBe(`{HIERARCHIZE({UNION({${H}.MEMBERS}, {EXCEPT({DESCENDANTS({${H}.[d]}, 99, SELF_AND_BEFORE)}, {${H}.MEMBERS}, ALL)}, ALL)})}`);
   });
 
   it('… and replaces an existing collapse/expand intent for the same element', () => {
@@ -151,7 +151,7 @@ describe('drill actions as base', () => {
     // would read as "collapsed, then expanded".
     applyCtxAction('expand-all', 'd');
     applyCtxAction('expand-all', 'd');
-    expect(currentMdx()).toBe(`{HIERARCHIZE({UNION({${H}.Members}, {EXCEPT({DESCENDANTS({${H}.[d]}, 99, SELF_AND_BEFORE)}, {${H}.Members}, ALL)}, ALL)})}`);
+    expect(currentMdx()).toBe(`{HIERARCHIZE({UNION({${H}.MEMBERS}, {EXCEPT({DESCENDANTS({${H}.[d]}, 99, SELF_AND_BEFORE)}, {${H}.MEMBERS}, ALL)}, ALL)})}`);
   });
 
   it('"all parents" KEEPS the element and puts them above it', () => {
@@ -164,7 +164,7 @@ describe('drill actions as base', () => {
     // element (click test by flameY3T1, 2026-08-23).
     antworteMit(['sum', 'a', 'd']);
     applyCtxAction('show-all-parents', 'a');
-    expect(currentMdx()).toBe(`{TM1ROLLUP({${H}.Members}, {${H}.[a]})}`);
+    expect(currentMdx()).toBe(`{TM1ROLLUP({${H}.MEMBERS}, {${H}.[a]})}`);
   });
 
   it('the hit goes through the OCCURRENCE — otherwise the expression silently does nothing', () => {
@@ -172,7 +172,43 @@ describe('drill actions as base', () => {
     // A bare name that does not match leaves `TM1ROLLUP` silently unchanged.
     antworteMit(['a'], ['d']);
     applyCtxAction('show-all-parents', 'a');
-    expect(currentMdx()).toBe(`{TM1ROLLUP({${H}.Members}, {${H}.[d^a]})}`);
+    expect(currentMdx()).toBe(`{TM1ROLLUP({${H}.MEMBERS}, {${H}.[d^a]})}`);
+  });
+
+  // v12 has no TM1ROLLUP (12.5.9: `Invalid function`, measured 2026-11-21). The
+  // parents go in by the cut of "show parent", the parent set comes from the server.
+  describe('"all parents" on a v12 server', () => {
+    const g = globalThis as unknown as { __tm1ServerV12?: boolean };
+    beforeEach(() => { g.__tm1ServerV12 = true; });
+    afterEach(() => { delete g.__tm1ServerV12; });
+    const parents = (n: string) => `{GENERATE({FILTER({TM1FILTERBYPATTERN({${H}.MEMBERS}, "${n}")}, `
+      + `${H}.CURRENTMEMBER.Name = "${n}")}, {${H}.CURRENTMEMBER.PARENT})}`;
+
+    it('cuts the parents in above the row instead of calling TM1ROLLUP', () => {
+      antworteMit(['sum', 'a', 'd']);
+      applyCtxAction('show-all-parents', 'a');
+      expect(currentMdx()).toBe(
+        `{UNION({UNION({HEAD({${H}.MEMBERS}, 1)}, ${parents('a')}, ALL)}, {SUBSET({${H}.MEMBERS}, 1)}, ALL)}`,
+      );
+    });
+
+    it('cuts in above the CLICKED occurrence when the name occurs twice', () => {
+      antworteMit(['p1', 'x', 'p2', 'x']);
+      applyCtxAction('show-all-parents', 'x', 3);
+      expect(currentMdx()).toContain(`{HEAD({${H}.MEMBERS}, 3)}`);
+    });
+
+    it('takes the short form for the first row', () => {
+      antworteMit(['a', 'd']);
+      applyCtxAction('show-all-parents', 'a');
+      expect(currentMdx()).toBe(`{UNION(${parents('a')}, {${H}.MEMBERS}, ALL)}`);
+    });
+
+    it('doubles a quote in the name — it stands in two string literals', () => {
+      antworteMit(['x', 'a"b']);
+      applyCtxAction('show-all-parents', 'a"b');
+      expect(currentMdx()).toContain(parents('a""b'));
+    });
   });
 
   it('doubles `]` in the element name', () => {

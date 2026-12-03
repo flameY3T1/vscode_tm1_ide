@@ -1,53 +1,10 @@
 import * as vscode from 'vscode';
+import { buildFunctionDoc } from './functionDocMarkdown';
 import { KNOWN_SIGNATURES, docUrlFor } from '../tiLogicVisualizer/tiSignatures';
+import { RULES_FUNCTION_KEYS } from '../tiLogicVisualizer/rulesFunctions';
 import { isV12Active } from '../utils/v12Mode';
 import { fetchNames } from './fetchNames';
 import { serverConfigForUri } from './serverConfigForFile';
-
-function buildCompletionDoc(description: string | undefined, docUrl: string | undefined, deprecated: boolean): vscode.MarkdownString {
-  const md = new vscode.MarkdownString();
-  md.isTrusted = false;
-  md.supportHtml = false;
-  if (deprecated) {
-    md.appendMarkdown('⚠️ _Deprecated in TM1 / PA v12._\n\n');
-  }
-  if (description) {
-    md.appendMarkdown(description + '\n\n');
-  }
-  if (docUrl) {
-    md.appendMarkdown(`[IBM Docs](${docUrl})`);
-  }
-  return md;
-}
-
-// Functions valid in TM1 Rules.
-const RULES_FUNCTION_KEYS = new Set([
-  'db', 'cellgetn', 'cellgets', 'cellputn', 'cellputs',
-  'cellisupdateable',
-  'attrs', 'attrn', 'attre',
-  'elementindex', 'elementname', 'elementlevel',
-  'elementcomponent', 'elementcomponentcount', 'elementweight',
-  'elementtype', 'elementparent', 'elementparentcount',
-  'dimsiz', 'dimnm', 'dimix', 'dtype', 'dnlev', 'dnext',
-  'elpar', 'elparn', 'elcomp', 'elcompn', 'elweight', 'ellev',
-  'elisanc', 'elispar', 'eliscomp',
-  'elementfirst', 'elementnext', 'elementisancestor', 'elementiscomponent', 'elementisparent',
-  'hierarchy', 'hierarchycount', 'hierarchyindex', 'hierarchyn',
-  'consolidatechildren', 'consolidatedavg', 'consolidatedcount', 'consolidatedcountunique',
-  'consolidatedmax', 'consolidatedmin',
-  'undef', 'undefvals', 'undefinedcellvalue', 'isundefinedcellvalue', 'isleaf', 'stet',
-  'cellvaluen', 'cellvalues',
-  'str', 'trim', 'long', 'scan', 'subst', 'upper', 'lower',
-  'char', 'code', 'fill', 'capit', 'delet', 'insrt', 'numbr',
-  'int', 'round', 'abs', 'mod', 'max', 'min', 'power', 'exp', 'sign',
-  'log', 'log10', 'ln', 'sqrt', 'sin', 'cos', 'tan', 'acos', 'asin', 'atan',
-  'fv', 'pv', 'paymt',
-  'now', 'today', 'date', 'dates', 'time', 'dayno', 'month', 'year', 'day',
-  'hour', 'minute', 'second', 'timst',
-  'isund',
-  'numbertostring', 'stringtonumber', 'expand', 'nvalue', 'svalue',
-  'rand',
-]);
 
 /**
  * Completion for built-in functions valid in TM1 Rules (.rux files).
@@ -70,7 +27,7 @@ export class RulesFunctionCompletionProvider implements vscode.CompletionItemPro
         const paramList = sig.params.map(p => p.name).join(', ');
         const item = new vscode.CompletionItem(sig.name, vscode.CompletionItemKind.Function);
         item.detail = `${sig.name}(${paramList}) → ${sig.returnType}`;
-        item.documentation = buildCompletionDoc(sig.description, docUrlFor(sig, v12), sig.deprecatedInV12 === true);
+        item.documentation = buildFunctionDoc(sig.description, docUrlFor(sig, v12), sig.deprecatedInV12 === true);
         item.insertText = sig.params.length === 0
           ? new vscode.SnippetString(`${sig.name}()`)
           : new vscode.SnippetString(

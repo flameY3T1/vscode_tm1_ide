@@ -66,6 +66,11 @@ export function initDomHandlers(deps: DomDeps): void {
     if (!vscode || !state._currentDim) { return; }
     vscode.postMessage({ type: 'openAttrCube', dimName: state._currentDim });
   });
+  // Back from the dimension editor: its first attribute may have just created the cube.
+  window.addEventListener('focus', function () {
+    if (!vscode || !state._currentDim) { return; }
+    vscode.postMessage({ type: 'probeAttrCube', dimName: state._currentDim });
+  });
 
   // Open the dimension editor on exactly what is on screen: current dim plus the
   // hierarchy picked in `hier-select` (falls back to the dim's default hier).

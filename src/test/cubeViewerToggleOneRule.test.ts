@@ -80,12 +80,12 @@ describe('drill forms for the expression axis', () => {
 
   it('expands by wrapping the expression', () => {
     expect(drillDownMemberSet(SET, 'Region', 'North'))
-      .toBe(`{DRILLDOWNMEMBER(${SET}, {FILTER({TM1FILTERBYPATTERN({[Region].[Region].Members}, "North")}, [Region].[Region].CurrentMember.Name = "North")})}`);
+      .toBe(`{DRILLDOWNMEMBER(${SET}, {FILTER({TM1FILTERBYPATTERN({[Region].[Region].MEMBERS}, "North")}, [Region].[Region].CURRENTMEMBER.Name = "North")})}`);
   });
 
   it('collapses by wrapping the expression', () => {
     expect(drillUpMemberSet(SET, 'Region', 'North'))
-      .toBe(`{DRILLUPMEMBER(${SET}, {FILTER({TM1FILTERBYPATTERN({[Region].[Region].Members}, "North")}, [Region].[Region].CurrentMember.Name = "North")})}`);
+      .toBe(`{DRILLUPMEMBER(${SET}, {FILTER({TM1FILTERBYPATTERN({[Region].[Region].MEMBERS}, "North")}, [Region].[Region].CURRENTMEMBER.Name = "North")})}`);
   });
 
   it('nests — the collapse state grows as an expression', () => {

@@ -6,31 +6,9 @@
 
 import { neutralizeLine } from './helpers';
 import type { DbCall } from './types';
+import { splitArgs } from '../tiObjectCalls';
 
 export {};
-
-function splitArgs(argsStr: string): string[] {
-  if (!argsStr.trim()) { return []; }
-  const args: string[] = [];
-  let depth = 0;
-  let inString = false;
-  let current = '';
-
-  for (const ch of argsStr) {
-    if (ch === "'" && !inString)      { inString = true;  current += ch; }
-    else if (ch === "'" && inString)  { inString = false; current += ch; }
-    else if (!inString && ch === '(') { depth++; current += ch; }
-    else if (!inString && ch === ')') { depth--; current += ch; }
-    else if (!inString && depth === 0 && ch === ',') {
-      args.push(current.trim());
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  args.push(current.trim());
-  return args.filter(a => a !== '');
-}
 
 export function extractDbCalls(line: string): DbCall[] {
   const neutralized = neutralizeLine(line);

@@ -173,7 +173,7 @@ describe('applying on the load path', () => {
     applyFilter({ kind: 'attr', attrs: ['SITENAME'], value: 'bahn' });
     const letzter = mdxPosted().at(-1)!;
     expect(letzter).toContain('TM1FILTERBYPATTERN');
-    expect(letzter).toContain('Properties("SITENAME")');
+    expect(letzter).toContain('PROPERTIES("SITENAME")');
   });
 });
 
