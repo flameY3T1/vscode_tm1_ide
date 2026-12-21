@@ -3257,7 +3257,7 @@
     "http-proxy-agent": "^9.1.0",
     "https-proxy-agent": "^9.1.0",
     "jszip": "^3.10.2",
-    "marked": "^18.4.0",
+    "marked": "^18.4.2",
     "monaco-editor": "^0.55.1"
   },
   "overrides": {
