@@ -3246,7 +3246,7 @@
     "dependency-cruiser": "^17.4.3",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.4",
-    "fast-check": "^4.11.0",
+    "fast-check": "^5.0.1",
     "knip": "^6.56.2",
     "ovsx": "~1.1.1",
     "typescript": "^5.3.0",
